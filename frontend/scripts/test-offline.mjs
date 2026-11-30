@@ -4503,9 +4503,65 @@ console.log('\n--- 72. Instant 0ms Student Portal Back-Navigation Hydration & SW
   const indexPath = path.resolve(__dirname, '../../docs/architecture-vault/INDEX.md');
   const indexContent = fs.readFileSync(indexPath, 'utf8');
   assert(
-    indexContent.includes('ADR-001 to ADR-067') &&
     indexContent.includes('Instant 0ms Student Portal Back-Navigation Hydration & SWR Memory Caching'),
     'INDEX.md references ADR-067 in vault catalog'
+  );
+}
+
+// --- 73. Invariant Dual-Orientation Face Verification & L2-Normalized Multi-Angle Biometric Enrollment (ADR-068, Gotcha 25) ---
+console.log('\n--- 73. Invariant Dual-Orientation Face Verification & L2-Normalized Biometric Enrollment ---');
+{
+  // 1. Verify FaceRegistrationModal.tsx uses mirrored={true} and minScreenshotWidth={640}
+  const modalPath = path.resolve(__dirname, '../src/components/FaceRegistrationModal.tsx');
+  const modalContent = fs.readFileSync(modalPath, 'utf8');
+  assert(
+    modalContent.includes('mirrored={true}') &&
+    modalContent.includes('minScreenshotWidth={640}'),
+    'FaceRegistrationModal.tsx sets mirrored={true} and minScreenshotWidth={640} for consistent capture'
+  );
+
+  // 2. Verify backend/app/routes.py implements dual-orientation matching with cv2.flip
+  const backendRoutesPath = path.resolve(__dirname, '../../backend/app/routes.py');
+  const backendRoutesContent = fs.readFileSync(backendRoutesPath, 'utf8');
+  assert(
+    backendRoutesContent.includes('cv2.flip(image_bgr, 1)') &&
+    backendRoutesContent.includes('Dual-Orientation Matching (Mirror Invariance)') &&
+    backendRoutesContent.includes('SELFIE_ATTENDANCE_MISMATCH'),
+    'backend/app/routes.py implements dual-orientation matching and forensic mismatch audit logging'
+  );
+
+  // 3. Verify backend/app/routers/biometrics.py L2-normalizes burst angles before averaging
+  const biometricsPath = path.resolve(__dirname, '../../backend/app/routers/biometrics.py');
+  const biometricsContent = fs.readFileSync(biometricsPath, 'utf8');
+  assert(
+    biometricsContent.includes('raw_norm = float(norm(raw_emb))') &&
+    biometricsContent.includes('encs.append(raw_emb / raw_norm)'),
+    'backend/app/routers/biometrics.py normalizes raw embeddings before averaging'
+  );
+
+  // 4. Verify 02_ARCHITECTURE_DECISION_RECORDS.md documents ADR-068
+  const adrPath = path.resolve(__dirname, '../../docs/architecture-vault/02_ARCHITECTURE_DECISION_RECORDS.md');
+  const adrContent = fs.readFileSync(adrPath, 'utf8');
+  assert(
+    adrContent.includes('ADR-068: Invariant Dual-Orientation Face Verification & L2-Normalized Multi-Angle Biometric Enrollment'),
+    '02_ARCHITECTURE_DECISION_RECORDS.md documents ADR-068'
+  );
+
+  // 5. Verify 05_EDGE_CASES_AND_SOLVED_GOTCHAS.md documents Gotcha 25
+  const gotchasPath = path.resolve(__dirname, '../../docs/architecture-vault/05_EDGE_CASES_AND_SOLVED_GOTCHAS.md');
+  const gotchasContent = fs.readFileSync(gotchasPath, 'utf8');
+  assert(
+    gotchasContent.includes('Gotcha 25: Camera Mirroring Discrepancy Between Webcams and Front-Facing Mobile Cameras'),
+    '05_EDGE_CASES_AND_SOLVED_GOTCHAS.md documents Gotcha 25'
+  );
+
+  // 6. Verify INDEX.md references ADR-068 and Gotcha 25
+  const indexPath = path.resolve(__dirname, '../../docs/architecture-vault/INDEX.md');
+  const indexContent = fs.readFileSync(indexPath, 'utf8');
+  assert(
+    indexContent.includes('Invariant Dual-Orientation Face Verification & L2-Normalized Multi-Angle Biometric Enrollment') &&
+    indexContent.includes('Camera Mirroring Discrepancy Between Webcams and Front-Facing Mobile Cameras'),
+    'INDEX.md references ADR-068 and Gotcha 25 in vault catalog'
   );
 }
 

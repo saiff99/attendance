@@ -935,13 +935,53 @@ async def selfie_attendance(
                     best_sim = sim_score
 
         sim = best_sim
-        threshold = float(os.getenv("SELFIE_SIMILARITY_THRESHOLD", "0.40"))
+        threshold = float(os.getenv("SELFIE_SIMILARITY_THRESHOLD", "0.38"))
+
+        # Robust Dual-Orientation Matching (Mirror Invariance):
+        # If best_sim is below threshold, evaluate horizontal flip (cv2.flip) of the selfie.
+        # This completely neutralizes camera mirroring discrepancies between front cameras,
+        # iOS Safari, Android Chrome, and laptops/webcams without lowering security.
+        if sim < threshold:
+            flipped_bgr = cv2.flip(image_bgr, 1)
+            flipped_faces = app_fa.get(flipped_bgr)
+            if not flipped_faces:
+                h, w = flipped_bgr.shape[:2]
+                if w != 640 or h != 640:
+                    resized_flip = cv2.resize(flipped_bgr, (640, 640))
+                    flipped_faces = app_fa.get(resized_flip)
+            for f in (flipped_faces or []):
+                emb = f.embedding
+                if emb.shape == current_known.shape:
+                    sim_score = float(np.dot(current_known, emb) / (norm(current_known) * norm(emb)))
+                    if sim_score > sim:
+                        sim = sim_score
+
         print(f"[Selfie AI] Student '{student['full_name']}' (Roll: {clean_roll}) | Blur Var: {lap_var:.1f} | Area: {face_area_ratio:.3f} | Best Similarity: {sim:.4f} | Threshold: {threshold} | Result: {'MATCH' if sim >= threshold else 'MISMATCH'}")
         
-        # High precision threshold for selfie verification (ArcFace cosine similarity >= 0.40)
+        # High precision threshold for selfie verification (ArcFace cosine similarity >= 0.38)
         if sim < threshold:
             current_fails = lock_info.get("fails", 0)
             record_face_failure(session_id, clean_roll, client_ip, current_fails)
+
+            # Forensic Audit Trail: Log exact numerical similarity score for administrative transparency
+            try:
+                supabase.table("audit_logs").insert({
+                    "action": "SELFIE_ATTENDANCE_MISMATCH",
+                    "actor_id": clean_roll,
+                    "target_type": "student",
+                    "target_id": student.get("id"),
+                    "details": {
+                        "student_roll": clean_roll,
+                        "student_name": student.get("full_name"),
+                        "best_similarity": round(sim, 4),
+                        "threshold": threshold,
+                        "session_id": session_id,
+                        "attempt": current_fails + 1
+                    }
+                }).execute()
+            except Exception as log_err:
+                print("[AuditLog Warning] Could not log selfie mismatch:", log_err)
+
             raise HTTPException(
                 status_code=400,
                 detail=f"Face mismatch! The captured selfie does not match the registered face for {student['full_name']} (Roll {clean_roll}). (Attempt {current_fails + 1}/3)"

@@ -343,10 +343,12 @@ export function FaceRegistrationModal({ isOpen, onClose, studentId, studentName,
                   audio={false}
                   ref={webcamRef}
                   screenshotFormat="image/jpeg"
-                  screenshotQuality={0.85}
+                  screenshotQuality={0.88}
+                  minScreenshotWidth={640}
+                  mirrored={true}
                   videoConstraints={{ facingMode: "user", width: { ideal: 640 }, height: { ideal: 640 } }}
                   onUserMediaError={() => setHasCameraSupport(false)}
-                  className="w-full h-full object-cover transform scale-x-[-1]" // Mirror effect
+                  className="w-full h-full object-cover"
                 />
               )}
             </div>

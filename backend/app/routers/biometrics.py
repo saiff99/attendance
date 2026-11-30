@@ -276,7 +276,10 @@ async def enroll_face_burst(
             if faces:
                 # Pick largest face in the frame
                 faces.sort(key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]), reverse=True)
-                encs.append(faces[0].embedding)
+                raw_emb = faces[0].embedding
+                raw_norm = float(norm(raw_emb))
+                if raw_norm > 1e-6:
+                    encs.append(raw_emb / raw_norm)
         
         if not encs:
             raise HTTPException(status_code=400, detail="Could not detect a clear face in any of the captured frames. Please ensure your face is well-lit and directly facing the camera.")
