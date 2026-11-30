@@ -124,6 +124,57 @@ def decode_image_bytes(contents: bytes, ensure_rgb: bool = False) -> np.ndarray:
     return img_bgr
 
 
+def detect_closeup_faces(image_bgr: np.ndarray) -> list:
+    """
+    Detects close-up faces (webcams, mobile selfies, portrait photos) without exceeding
+    SCRFD-500M's 256px max anchor receptive field under AI_DET_SIZE=(1280, 1280).
+
+    Places a <=640px frame centered onto a 1280x1280 zero-padded canvas so InsightFace
+    runs at 1:1 pixel scale without upscaling close-up faces, then maps bbox coordinates
+    back to the original image dimensions.
+    """
+    if not (AI_ENABLED and app_fa) or image_bgr is None or image_bgr.size == 0:
+        return []
+
+    import cv2  # type: ignore
+
+    h, w = image_bgr.shape[:2]
+    max_dim = max(h, w)
+    if max_dim <= 0:
+        return []
+
+    target_inner = 640.0
+    scale = target_inner / max_dim if max_dim > target_inner else 1.0
+    nw = max(1, int(round(w * scale)))
+    nh = max(1, int(round(h * scale)))
+    resized = cv2.resize(image_bgr, (nw, nh)) if scale != 1.0 else image_bgr
+
+    canvas_w = max(AI_DET_SIZE[0], nw)
+    canvas_h = max(AI_DET_SIZE[1], nh)
+    canvas = np.zeros((canvas_h, canvas_w, 3), dtype=np.uint8)
+    pad_x = (canvas_w - nw) // 2
+    pad_y = (canvas_h - nh) // 2
+    canvas[pad_y:pad_y + nh, pad_x:pad_x + nw] = resized
+
+    faces = app_fa.get(canvas) or []
+    for f in faces:
+        bbox = getattr(f, "bbox", None)
+        if bbox is not None and len(bbox) >= 4:
+            f.bbox = np.array([
+                max(0.0, (float(bbox[0]) - pad_x) / scale),
+                max(0.0, (float(bbox[1]) - pad_y) / scale),
+                min(float(w), (float(bbox[2]) - pad_x) / scale),
+                min(float(h), (float(bbox[3]) - pad_y) / scale),
+            ], dtype=np.float32)
+        kps = getattr(f, "kps", None)
+        if kps is not None:
+            try:
+                f.kps = (np.asarray(kps, dtype=np.float32) - np.array([pad_x, pad_y], dtype=np.float32)) / scale
+            except Exception:
+                pass
+    return faces
+
+
 def calculate_confidence_score(sim: float) -> float:
     """
     Maps a raw ArcFace cosine similarity score (typically 0.42 to 0.75+ for valid matches)

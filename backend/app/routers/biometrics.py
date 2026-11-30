@@ -145,16 +145,12 @@ async def enroll_face(
         )
 
     def _extract_single_face():
-        import cv2  # type: ignore
-        from app.ai import decode_image_bytes
+        from app.ai import decode_image_bytes, detect_closeup_faces
         image_bgr = decode_image_bytes(contents)
         
-        faces = _filter_enrollment_faces(app_fa.get(image_bgr) or [], image_bgr.shape)
+        faces = _filter_enrollment_faces(detect_closeup_faces(image_bgr), image_bgr.shape)
         if not faces:
-            h, w = image_bgr.shape[:2]
-            if w != 640 or h != 640:
-                resized = cv2.resize(image_bgr, (640, 640))
-                faces = _filter_enrollment_faces(app_fa.get(resized) or [], resized.shape)
+            faces = _filter_enrollment_faces(app_fa.get(image_bgr) or [], image_bgr.shape)
         
         if len(faces) == 0:
             raise HTTPException(status_code=400, detail="No clear face detected in the image. Please ensure your face is centered and well-lit.")
@@ -297,20 +293,16 @@ async def enroll_face_burst(
             file_contents.append(c)
 
     def _extract_burst_encodings():
-        import cv2  # type: ignore
-        from app.ai import decode_image_bytes
+        from app.ai import decode_image_bytes, detect_closeup_faces
         candidates = []
         for contents in file_contents:
             if not contents:
                 continue
             image_bgr = decode_image_bytes(contents)
             
-            faces = _filter_enrollment_faces(app_fa.get(image_bgr) or [], image_bgr.shape)
+            faces = _filter_enrollment_faces(detect_closeup_faces(image_bgr), image_bgr.shape)
             if not faces:
-                h, w = image_bgr.shape[:2]
-                if w != 640 or h != 640:
-                    resized = cv2.resize(image_bgr, (640, 640))
-                    faces = _filter_enrollment_faces(app_fa.get(resized) or [], resized.shape)
+                faces = _filter_enrollment_faces(app_fa.get(image_bgr) or [], image_bgr.shape)
             
             if faces:
                 top_face = faces[0]

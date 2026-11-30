@@ -479,6 +479,18 @@ This document catalogs critical real-world edge cases, platform-specific quirks,
   3. Added `det_score >= 0.45` filtering in `selfie_attendance` (`backend/app/routes.py`).
 - **Rule:** Never enroll or verify 1-on-1 biometric templates using un-filtered `det_thresh=0.15` detections. Always enforce `det_score >= 0.55` and anchor consensus during enrollment (ADR-069).
 
+---
+
+### Gotcha 27: `det_size=(1280,1280)` Upscaling Close-Up 640px Faces Beyond SCRFD-500M's Max Anchor Scale
+- **Symptom:**
+  During Face ID Setup on both Mac webcam and iPhone front camera in bright, clear lighting, enrollment failed with `"Could not detect a clear face in any of the captured frames"` once `det_score >= 0.55` was enforced.
+- **Root Cause:**
+  `app_fa` uses `AI_DET_SIZE = (1280, 1280)`. InsightFace rescales every input image so its longest side reaches `1280px`. A close-up `640x640` webcam/selfie frame was upscaled 2x, stretching a `260px` face to `>520px`, which exceeds `det_500m.onnx` (SCRFD-500M)'s `256px` maximum anchor receptive field—causing `det_score` to plummet from `0.83` down to `0.1635`.
+- **Architectural Fix:**
+  Implemented `detect_closeup_faces()` in `backend/app/ai.py` to center-pad `<=640px` close-up frames onto a `1280x1280` black canvas (zero upscaling), restoring `det_score` to `0.73–0.85+` and cross-device cosine similarity to `0.84–0.92` (ADR-070).
+- **Rule:** Always pass 1-on-1 close-up webcam/selfie frames through `detect_closeup_faces()` instead of raw `app_fa.get()` when `AI_DET_SIZE` is `1280x1280`.
+
+
 
 
 

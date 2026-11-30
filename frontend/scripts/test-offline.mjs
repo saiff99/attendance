@@ -4599,6 +4599,47 @@ console.log('\n--- 74. High-Confidence Enrollment Quality Gates & Anchor-Consens
   );
 }
 
+// --- 75. Zero-Upscale Padded Close-Up Face Detection (ADR-070, Gotcha 27) ---
+console.log('\n--- 75. Zero-Upscale Padded Close-Up Face Detection (ADR-070, Gotcha 27) ---');
+{
+  const aiPath = path.resolve(__dirname, '../../backend/app/ai.py');
+  const aiContent = fs.readFileSync(aiPath, 'utf8');
+  assert(
+    aiContent.includes('def detect_closeup_faces(') &&
+    aiContent.includes('target_inner = 640.0'),
+    'backend/app/ai.py implements detect_closeup_faces zero-upscale padded detection'
+  );
+
+  const biometricsPath = path.resolve(__dirname, '../../backend/app/routers/biometrics.py');
+  const biometricsContent = fs.readFileSync(biometricsPath, 'utf8');
+  assert(
+    biometricsContent.includes('detect_closeup_faces(image_bgr)'),
+    'backend/app/routers/biometrics.py uses detect_closeup_faces for enrollment'
+  );
+
+  const routesPath = path.resolve(__dirname, '../../backend/app/routes.py');
+  const routesContent = fs.readFileSync(routesPath, 'utf8');
+  assert(
+    routesContent.includes('detect_closeup_faces(image_bgr)') &&
+    routesContent.includes('detect_closeup_faces(flipped_bgr)'),
+    'backend/app/routes.py uses detect_closeup_faces for selfie and close-up smart photo'
+  );
+
+  const adrPath = path.resolve(__dirname, '../../docs/architecture-vault/02_ARCHITECTURE_DECISION_RECORDS.md');
+  const adrContent = fs.readFileSync(adrPath, 'utf8');
+  assert(
+    adrContent.includes('ADR-070: Zero-Upscale Padded Close-Up Face Detection'),
+    '02_ARCHITECTURE_DECISION_RECORDS.md documents ADR-070'
+  );
+
+  const gotchasPath = path.resolve(__dirname, '../../docs/architecture-vault/05_EDGE_CASES_AND_SOLVED_GOTCHAS.md');
+  const gotchasContent = fs.readFileSync(gotchasPath, 'utf8');
+  assert(
+    gotchasContent.includes('Gotcha 27:'),
+    '05_EDGE_CASES_AND_SOLVED_GOTCHAS.md documents Gotcha 27'
+  );
+}
+
 // Summary
 console.log('\n' + '=' .repeat(65));
 console.log(`📊 Offline Unit Test Summary: ${passed} Passed, ${failed} Failed`);

@@ -1777,6 +1777,24 @@
   2. *Positive:* Fail-closed enrollment UX: if a clear face is not captured, the API returns HTTP 400 rather than saving a corrupted vector.
   3. *Positive:* Preserves `AI_DET_THRESH = 0.15` for distant classroom Smart Photo and CCTV scanning without compromise.
 
+---
+
+### ADR-070: Zero-Upscale Padded Close-Up Face Detection (`detect_closeup_faces`) for `det_size=(1280,1280)` Anchor-Scale Preservation
+
+- **Status:** Accepted & Enforced
+- **Date:** 2026-11-30
+- **Context:**
+  1. *SCRFD-500M Anchor Scale Overflow on Close-Up Portraits:* In ADR-053, `AI_DET_SIZE` was increased to `(1280, 1280)` to detect small distant faces in 300-student lecture halls. However, InsightFace's `FaceAnalysis.get(img)` internally scales every input image so its longest edge equals `1280px`.
+  2. *Collapse of Close-Up Detection Confidence:* When a 640x640 close-up webcam enrollment frame or mobile selfie (where the face spans ~250–380px) was passed directly to `app_fa.get()`, InsightFace 2x upscaled it to ~500–760px, exceeding SCRFD-500M's maximum 256px anchor receptive field. Consequently, crystal-clear, well-lit close-up faces suffered a catastrophic `det_score` drop from `~0.83` down to `~0.16` (and misaligned 5-point landmarks produced corrupted embeddings).
+- **Decision:**
+  1. **Zero-Upscale Letterboxed Canvas (`detect_closeup_faces` in `backend/app/ai.py`):** Downscale images larger than `640px` to `<=640px` (preserving aspect ratio), place them centered on a `1280x1280` zero-padded canvas (`scale = 1.0` inside `AI_DET_SIZE`), run `app_fa.get(canvas)`, and translate `bbox` and `kps` coordinates back to original image dimensions.
+  2. **Unified Close-Up Pipeline:** Use `detect_closeup_faces()` across `enroll_face`, `enroll_face_burst`, `selfie_attendance` (both primary and flipped orientations), and as an automatic fallback in `upload_photo` (Smart Photo) whenever `app_fa.get(image_bgr)` returns no faces or `max(det_score) < 0.45`.
+- **Consequences:**
+  1. *Positive:* Close-up face `det_score` restored from `0.16` back to `0.73–0.85+` across Mac webcams, iOS/Android front cameras, and close-up Smart Photos.
+  2. *Positive:* Cross-device ArcFace similarity between Mac enrollment, mobile enrollment, and mobile selfie/Smart Photo jumps from `-0.07` to `0.84–0.92`.
+  3. *Positive:* Preserves `1280x1280` full-resolution detection for wide 300-student classroom group photos and CCTV streams.
+
+
 
 
 

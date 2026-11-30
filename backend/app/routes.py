@@ -167,13 +167,19 @@ async def process_attendance(request: Request, file: UploadFile = File(...), ses
     detected_faces = []
 
     def _match_photo_faces():
-        from app.ai import decode_image_bytes, match_faces_with_inspection
+        from app.ai import decode_image_bytes, detect_closeup_faces, match_faces_with_inspection
         image_bgr = decode_image_bytes(contents)
         h, w = image_bgr.shape[:2]
         meta = {"width": w, "height": h}
         
-        # Detect faces with InsightFace AI
+        # Detect faces with InsightFace AI (1280x1280 for classroom groups; close-up padded fallback if low/no score)
         faces = app_fa.get(image_bgr) or []
+        max_det = max((float(getattr(f, "det_score", 0.0) or 0.0) for f in faces), default=0.0)
+        if not faces or max_det < 0.45:
+            closeup_faces = detect_closeup_faces(image_bgr)
+            closeup_max = max((float(getattr(f, "det_score", 0.0) or 0.0) for f in closeup_faces), default=0.0)
+            if closeup_faces and closeup_max > max_det:
+                faces = closeup_faces
         
         # High-performance Vectorized 2D Matrix Cosine Matching with Inspection Metadata (ADR-051)
         rec, det_boxes = match_faces_with_inspection(
@@ -873,12 +879,10 @@ async def selfie_attendance(
         gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
         lap_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
-        faces = app_fa.get(image_bgr)
+        from app.ai import detect_closeup_faces
+        faces = detect_closeup_faces(image_bgr)
         if not faces:
-            h, w = image_bgr.shape[:2]
-            if w != 640 or h != 640:
-                resized = cv2.resize(image_bgr, (640, 640))
-                faces = app_fa.get(resized)
+            faces = app_fa.get(image_bgr) or []
         
         # Filter out low-confidence false-positive detections (global AI_DET_THRESH=0.15 is for distant CCTV)
         valid_faces = [
@@ -951,13 +955,10 @@ async def selfie_attendance(
         # iOS Safari, Android Chrome, and laptops/webcams without lowering security.
         if sim < threshold:
             flipped_bgr = cv2.flip(image_bgr, 1)
-            flipped_faces = app_fa.get(flipped_bgr)
-            if not flipped_faces:
-                h, w = flipped_bgr.shape[:2]
-                if w != 640 or h != 640:
-                    resized_flip = cv2.resize(flipped_bgr, (640, 640))
-                    flipped_faces = app_fa.get(resized_flip)
-            for f in (flipped_faces or []):
+            flipped_faces = detect_closeup_faces(flipped_bgr) or (app_fa.get(flipped_bgr) or [])
+            for f in flipped_faces:
+                if float(getattr(f, "det_score", 1.0) or 0.0) < 0.45:
+                    continue
                 emb = f.embedding
                 if emb.shape == current_known.shape:
                     sim_score = float(np.dot(current_known, emb) / (norm(current_known) * norm(emb)))
