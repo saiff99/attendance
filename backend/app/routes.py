@@ -184,6 +184,7 @@ async def process_attendance(request: Request, file: UploadFile = File(...), ses
             faces,
             enrolled_students,
             similarity_threshold=0.42,
+            det_score_threshold=0.32,
             enrolled_matrix=enrolled_matrix,
             image_width=w,
             image_height=h
