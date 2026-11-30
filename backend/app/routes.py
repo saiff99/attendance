@@ -170,7 +170,7 @@ async def process_attendance(request: Request, file: UploadFile = File(...), ses
         from app.ai import decode_image_bytes, match_faces_with_inspection
         image_bgr = decode_image_bytes(contents)
         h, w = image_bgr.shape[:2]
-        meta = {"width": int(w), "height": int(h)}
+        meta = {"width": w, "height": h}
         
         # Detect faces with InsightFace AI
         faces = app_fa.get(image_bgr) or []
@@ -181,8 +181,8 @@ async def process_attendance(request: Request, file: UploadFile = File(...), ses
             enrolled_students,
             similarity_threshold=0.42,
             enrolled_matrix=enrolled_matrix,
-            image_width=int(w),
-            image_height=int(h)
+            image_width=w,
+            image_height=h
         )
         return rec, det_boxes, meta
 
