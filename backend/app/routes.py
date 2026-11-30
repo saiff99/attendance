@@ -167,19 +167,17 @@ async def process_attendance(request: Request, file: UploadFile = File(...), ses
     detected_faces = []
 
     def _match_photo_faces():
-        from app.ai import decode_image_bytes, detect_closeup_faces, match_faces_with_inspection
+        from app.ai import decode_image_bytes, detect_closeup_faces, merge_multiscale_faces, match_faces_with_inspection
         image_bgr = decode_image_bytes(contents)
         h, w = image_bgr.shape[:2]
         meta = {"width": w, "height": h}
         
-        # Detect faces with InsightFace AI (1280x1280 for classroom groups; close-up padded fallback if low/no score)
-        faces = app_fa.get(image_bgr) or []
-        max_det = max((float(getattr(f, "det_score", 0.0) or 0.0) for f in faces), default=0.0)
-        if not faces or max_det < 0.45:
-            closeup_faces = detect_closeup_faces(image_bgr)
-            closeup_max = max((float(getattr(f, "det_score", 0.0) or 0.0) for f in closeup_faces), default=0.0)
-            if closeup_faces and closeup_max > max_det:
-                faces = closeup_faces
+        # Multi-scale pyramid detection:
+        # 1) 1280x1280 pass captures small distant faces in the back row.
+        # 2) 640px zero-upscale padded pass captures large close-up faces in the front row.
+        faces_1280 = app_fa.get(image_bgr) or []
+        faces_640 = detect_closeup_faces(image_bgr) or []
+        faces = merge_multiscale_faces(faces_1280, faces_640)
         
         # High-performance Vectorized 2D Matrix Cosine Matching with Inspection Metadata (ADR-051)
         rec, det_boxes = match_faces_with_inspection(

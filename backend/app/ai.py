@@ -175,6 +175,45 @@ def detect_closeup_faces(image_bgr: np.ndarray) -> list:
     return faces
 
 
+def merge_multiscale_faces(faces_primary: list, faces_secondary: list, iou_thresh: float = 0.35) -> list:
+    """
+    Merges detections from 1280x1280 (distant/back-row) and 640px padded (close-up/front-row)
+    passes using greedy NMS sorted by det_score descending so both front-row and back-row
+    faces in the same classroom photo are captured without duplicate bounding boxes.
+    """
+    combined = list(faces_primary or []) + list(faces_secondary or [])
+    if not combined:
+        return []
+
+    combined.sort(key=lambda f: float(getattr(f, "det_score", 0.0) or 0.0), reverse=True)
+    kept = []
+
+    def _iou(b1, b2) -> float:
+        x1 = max(float(b1[0]), float(b2[0]))
+        y1 = max(float(b1[1]), float(b2[1]))
+        x2 = min(float(b1[2]), float(b2[2]))
+        y2 = min(float(b1[3]), float(b2[3]))
+        inter = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+        if inter <= 0.0:
+            return 0.0
+        a1 = max(0.0, float(b1[2]) - float(b1[0])) * max(0.0, float(b1[3]) - float(b1[1]))
+        a2 = max(0.0, float(b2[2]) - float(b2[0])) * max(0.0, float(b2[3]) - float(b2[1]))
+        union = a1 + a2 - inter
+        return inter / union if union > 0.0 else 0.0
+
+    for cand in combined:
+        cb = getattr(cand, "bbox", None)
+        if cb is None or len(cb) < 4:
+            continue
+        if any(
+            getattr(k, "bbox", None) is not None and _iou(cb, k.bbox) > iou_thresh
+            for k in kept
+        ):
+            continue
+        kept.append(cand)
+    return kept
+
+
 def calculate_confidence_score(sim: float) -> float:
     """
     Maps a raw ArcFace cosine similarity score (typically 0.42 to 0.75+ for valid matches)
