@@ -4535,7 +4535,7 @@ console.log('\n--- 73. Invariant Dual-Orientation Face Verification & L2-Normali
   const biometricsContent = fs.readFileSync(biometricsPath, 'utf8');
   assert(
     biometricsContent.includes('raw_norm = float(norm(raw_emb))') &&
-    biometricsContent.includes('encs.append(raw_emb / raw_norm)'),
+    biometricsContent.includes('raw_emb / raw_norm'),
     'backend/app/routers/biometrics.py normalizes raw embeddings before averaging'
   );
 
@@ -4562,6 +4562,40 @@ console.log('\n--- 73. Invariant Dual-Orientation Face Verification & L2-Normali
     indexContent.includes('Invariant Dual-Orientation Face Verification & L2-Normalized Multi-Angle Biometric Enrollment') &&
     indexContent.includes('Camera Mirroring Discrepancy Between Webcams and Front-Facing Mobile Cameras'),
     'INDEX.md references ADR-068 and Gotcha 25 in vault catalog'
+  );
+}
+
+// --- 74. High-Confidence Enrollment Quality Gates & Anchor-Consensus Outlier Rejection (ADR-069, Gotcha 26) ---
+console.log('\n--- 74. High-Confidence Enrollment Quality Gates & Anchor-Consensus Outlier Rejection ---');
+{
+  const biometricsPath = path.resolve(__dirname, '../../backend/app/routers/biometrics.py');
+  const biometricsContent = fs.readFileSync(biometricsPath, 'utf8');
+  assert(
+    biometricsContent.includes('ENROLLMENT_MIN_DET_SCORE = 0.55') &&
+    biometricsContent.includes('ENROLLMENT_ANCHOR_MIN_SIM = 0.40') &&
+    biometricsContent.includes('def _filter_enrollment_faces('),
+    'backend/app/routers/biometrics.py enforces det_score >= 0.55 and anchor consensus'
+  );
+
+  const backendRoutesPath = path.resolve(__dirname, '../../backend/app/routes.py');
+  const backendRoutesContent = fs.readFileSync(backendRoutesPath, 'utf8');
+  assert(
+    backendRoutesContent.includes('>= 0.45'),
+    'backend/app/routes.py filters out low-confidence false positives in selfie verification'
+  );
+
+  const adrPath = path.resolve(__dirname, '../../docs/architecture-vault/02_ARCHITECTURE_DECISION_RECORDS.md');
+  const adrContent = fs.readFileSync(adrPath, 'utf8');
+  assert(
+    adrContent.includes('ADR-069: High-Confidence Enrollment Quality Gates'),
+    '02_ARCHITECTURE_DECISION_RECORDS.md documents ADR-069'
+  );
+
+  const gotchasPath = path.resolve(__dirname, '../../docs/architecture-vault/05_EDGE_CASES_AND_SOLVED_GOTCHAS.md');
+  const gotchasContent = fs.readFileSync(gotchasPath, 'utf8');
+  assert(
+    gotchasContent.includes('Gotcha 26: Global Classroom'),
+    '05_EDGE_CASES_AND_SOLVED_GOTCHAS.md documents Gotcha 26'
   );
 }
 

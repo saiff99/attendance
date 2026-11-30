@@ -466,6 +466,20 @@ This document catalogs critical real-world edge cases, platform-specific quirks,
   5. **Forensic Audit Logging:** Logged `SELFIE_ATTENDANCE_MISMATCH` with exact numerical similarity scores to the `audit_logs` ledger for administrative visibility.
 - **Rule:** 1-to-1 mobile selfie attendance verification must be invariant to horizontal camera sensor mirroring. The verification engine must evaluate both native and horizontally flipped frames if the primary orientation falls below threshold. Facial burst angle embeddings must always be L2-normalized prior to computing the composite mean vector.
 
+---
+
+### Gotcha 26: Global Classroom `det_thresh=0.15` Allowing Non-Face Textures to Poison 1-on-1 Biometric Enrollment
+- **Symptom:**
+  A newly enrolled student's Face ID registration reported success (`valid_angles: 2`), yet both 1-to-1 Mobile Selfie Attendance (`best_similarity: -0.0644`) and Admin Smart Photo (`Unrecognized`) failed to recognize the exact same person minutes later.
+- **Root Cause:**
+  `app_fa` in `backend/app/ai.py` uses `AI_DET_THRESH = 0.15` to detect distant faces in 300-student lecture halls. Neither `enroll_face_burst` nor `enroll_face` in `backend/app/routers/biometrics.py` filtered detections by `det_score` or bounding-box size. When the student turned their head during angled burst capture, `det_500m.onnx` fired false-positive detections (`det_score = 0.27`) on non-face textures (e.g., striped shirt collar/wall edges) and persisted the resulting non-face embedding into Supabase.
+- **Architectural Fix:**
+  1. Added `_filter_enrollment_faces()` in `backend/app/routers/biometrics.py` enforcing `det_score >= 0.55` and minimum face dimensions `>= 12%` of the frame.
+  2. Added **Anchor-Consensus Outlier Rejection** in `_extract_burst_encodings()` so angled frames must match the highest-confidence frontal anchor (`sim >= 0.40`).
+  3. Added `det_score >= 0.45` filtering in `selfie_attendance` (`backend/app/routes.py`).
+- **Rule:** Never enroll or verify 1-on-1 biometric templates using un-filtered `det_thresh=0.15` detections. Always enforce `det_score >= 0.55` and anchor consensus during enrollment (ADR-069).
+
+
 
 
 

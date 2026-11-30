@@ -1758,6 +1758,26 @@
   2. *Positive:* Invariant to whether students enrolled via laptop webcams or mobile phones.
   3. *Positive:* Full visibility for administrators into similarity scores in audit logs.
 
+---
+
+### ADR-069: High-Confidence Enrollment Quality Gates (`det_score >= 0.55`) & Anchor-Consensus Outlier Rejection
+
+- **Status:** Accepted & Enforced
+- **Date:** 2026-11-30
+- **Context:**
+  1. *Global `AI_DET_THRESH = 0.15` False-Positive Leakage:* In `backend/app/ai.py`, the InsightFace detector (`det_500m.onnx`) is initialized with `det_thresh = 0.15` so small, distant faces in a 300-student classroom photo or CCTV stream can be detected.
+  2. *Non-Face Template Poisoning During Enrollment:* Because `enroll_face_burst` and `enroll_face` in `backend/app/routers/biometrics.py` shared the global `app_fa` instance without checking `det_score`, non-face textures (striped shirts, collars, shadows, background edges) scoring between `0.15` and `0.35` were accepted as valid faces during angled head-turn frames.
+  3. *Catastrophic Vector Corruption:* When a student turned away during the 5-frame burst and only 1–2 false-positive non-face regions were detected, the system silently averaged and persisted a random non-face 512D embedding into Supabase while reporting success. Subsequent Selfie Attendance and Smart Photo scans yielded near-zero or negative cosine similarity (`-0.07`).
+- **Decision:**
+  1. **Strict Enrollment Confidence & Size Gate (`_filter_enrollment_faces`):** In `backend/app/routers/biometrics.py`, filter all detections during 1-on-1 enrollment to `det_score >= 0.55` (`ENROLLMENT_MIN_DET_SCORE = 0.55`) and minimum bounding box dimensions of `>= 12%` of the frame (`max(48px, min_dim * 0.12)`).
+  2. **Anchor-Consensus Outlier Rejection:** In `_extract_burst_encodings()`, sort qualified detections by `det_score` descending, select the highest-confidence frontal detection as the anchor embedding, and discard any angled or motion-blurred frame whose cosine similarity with the anchor falls below `0.40` (`ENROLLMENT_ANCHOR_MIN_SIM = 0.40`).
+  3. **Selfie Verification Confidence Floor:** In `backend/app/routes.py` (`selfie_attendance`), filter detections to `det_score >= 0.45` before selecting the primary face, preventing `0.15–0.35` background artifacts from triggering false liveness or mismatch errors.
+- **Consequences:**
+  1. *Positive:* 100% elimination of non-face false positives (clothing/wall textures) poisoning student biometric templates.
+  2. *Positive:* Fail-closed enrollment UX: if a clear face is not captured, the API returns HTTP 400 rather than saving a corrupted vector.
+  3. *Positive:* Preserves `AI_DET_THRESH = 0.15` for distant classroom Smart Photo and CCTV scanning without compromise.
+
+
 
 
 

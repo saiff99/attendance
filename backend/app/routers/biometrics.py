@@ -17,6 +17,43 @@ from app.routers.helpers import get_real_client_ip, safe_read_image_file, MAX_SE
 
 router = APIRouter(tags=["Biometrics"])
 
+# Enrollment Quality Gates (ADR-069):
+# Global AI_DET_THRESH=0.15 is tuned for distant classroom CCTV faces, which allows non-face
+# textures (e.g., striped shirts/collars/walls) to score 0.15-0.35. 1-on-1 enrollment must
+# enforce strict frontal/close-up detection confidence and inter-frame anchor consensus.
+ENROLLMENT_MIN_DET_SCORE = 0.55
+ENROLLMENT_MIN_FACE_RATIO = 0.12
+ENROLLMENT_ANCHOR_MIN_SIM = 0.40
+
+
+def _filter_enrollment_faces(faces: list, img_shape: tuple) -> list:
+    """
+    Filters InsightFace detections for 1-on-1 biometric enrollment, rejecting low-confidence
+    false positives (det_score < 0.55) and tiny background artifacts (< 12% of frame).
+    """
+    if not faces:
+        return []
+    h, w = img_shape[:2]
+    min_dim = float(min(h, w))
+    min_px = max(48.0, min_dim * ENROLLMENT_MIN_FACE_RATIO)
+    qualified = []
+    for f in faces:
+        det_score = float(getattr(f, "det_score", 1.0) or 0.0)
+        if det_score < ENROLLMENT_MIN_DET_SCORE:
+            continue
+        bbox = getattr(f, "bbox", None)
+        if bbox is not None and len(bbox) >= 4:
+            fw = float(bbox[2] - bbox[0])
+            fh = float(bbox[3] - bbox[1])
+            if fw < min_px or fh < min_px:
+                continue
+        qualified.append(f)
+    qualified.sort(
+        key=lambda f: float(getattr(f, "det_score", 1.0) or 0.0) * float((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1])),
+        reverse=True,
+    )
+    return qualified
+
 
 def verify_biometric_actor_auth(request: Request, actor_form: Optional[str] = None) -> dict:
     """
@@ -112,19 +149,21 @@ async def enroll_face(
         from app.ai import decode_image_bytes
         image_bgr = decode_image_bytes(contents)
         
-        faces = app_fa.get(image_bgr)
+        faces = _filter_enrollment_faces(app_fa.get(image_bgr) or [], image_bgr.shape)
         if not faces:
             h, w = image_bgr.shape[:2]
             if w != 640 or h != 640:
                 resized = cv2.resize(image_bgr, (640, 640))
-                faces = app_fa.get(resized)
+                faces = _filter_enrollment_faces(app_fa.get(resized) or [], resized.shape)
         
         if len(faces) == 0:
-            raise HTTPException(status_code=400, detail="No faces found in the image. Please ensure your face is well-lit.")
+            raise HTTPException(status_code=400, detail="No clear face detected in the image. Please ensure your face is centered and well-lit.")
         
-        # Sort by bounding box area to get the primary face
-        faces.sort(key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]), reverse=True)
-        return faces[0].embedding.tolist()
+        emb = faces[0].embedding
+        emb_norm = float(norm(emb))
+        if emb_norm > 1e-6:
+            emb = emb / emb_norm
+        return emb.tolist()
 
     try:
         async with get_ai_semaphore():
@@ -260,31 +299,42 @@ async def enroll_face_burst(
     def _extract_burst_encodings():
         import cv2  # type: ignore
         from app.ai import decode_image_bytes
-        encs = []
+        candidates = []
         for contents in file_contents:
             if not contents:
                 continue
             image_bgr = decode_image_bytes(contents)
             
-            faces = app_fa.get(image_bgr)
+            faces = _filter_enrollment_faces(app_fa.get(image_bgr) or [], image_bgr.shape)
             if not faces:
                 h, w = image_bgr.shape[:2]
                 if w != 640 or h != 640:
                     resized = cv2.resize(image_bgr, (640, 640))
-                    faces = app_fa.get(resized)
+                    faces = _filter_enrollment_faces(app_fa.get(resized) or [], resized.shape)
             
             if faces:
-                # Pick largest face in the frame
-                faces.sort(key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]), reverse=True)
-                raw_emb = faces[0].embedding
+                top_face = faces[0]
+                det_score = float(getattr(top_face, "det_score", 1.0) or 0.0)
+                raw_emb = top_face.embedding
                 raw_norm = float(norm(raw_emb))
                 if raw_norm > 1e-6:
-                    encs.append(raw_emb / raw_norm)
+                    candidates.append((det_score, raw_emb / raw_norm))
         
+        if not candidates:
+            raise HTTPException(
+                status_code=400,
+                detail="Could not detect a clear face in any of the captured frames. Please keep your face centered, well-lit, and facing the camera."
+            )
+
+        # Anchor-Consensus Outlier Rejection: use the highest-confidence frontal detection as anchor
+        # and discard any angled/motion-blurred outlier frame that diverges (< 0.40 similarity).
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        anchor_emb = candidates[0][1]
+        encs = [emb for _, emb in candidates if float(np.dot(anchor_emb, emb)) >= ENROLLMENT_ANCHOR_MIN_SIM]
         if not encs:
-            raise HTTPException(status_code=400, detail="Could not detect a clear face in any of the captured frames. Please ensure your face is well-lit and directly facing the camera.")
-            
-        # Average the encodings for a highly robust 3D representation
+            encs = [anchor_emb]
+
+        # Average the consistent unit encodings for a highly robust 3D representation
         avg_encoding = np.mean(encs, axis=0)
         avg_encoding = avg_encoding / norm(avg_encoding)
         return avg_encoding.tolist(), len(encs)

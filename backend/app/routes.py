@@ -880,7 +880,15 @@ async def selfie_attendance(
                 resized = cv2.resize(image_bgr, (640, 640))
                 faces = app_fa.get(resized)
         
-        valid_faces = faces or []
+        # Filter out low-confidence false-positive detections (global AI_DET_THRESH=0.15 is for distant CCTV)
+        valid_faces = [
+            f for f in (faces or [])
+            if float(getattr(f, "det_score", 1.0) or 0.0) >= 0.45
+        ]
+        valid_faces.sort(
+            key=lambda f: float(getattr(f, "det_score", 1.0) or 0.0) * float((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1])),
+            reverse=True,
+        )
         if len(valid_faces) == 0:
             raise HTTPException(status_code=400, detail="No clear face detected in the selfie. Please look directly into the camera in good lighting.")
         
