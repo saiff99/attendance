@@ -321,6 +321,10 @@ export async function fetchBackend(path: string, options: RequestInit = {}): Pro
       // Tunnel gateway or Cloudflare connection error codes (tunnel dead/expired)
       const isGatewayFailure = [502, 503, 504, 520, 521, 522, 523, 524, 530].includes(res.status);
       if (isGatewayFailure) {
+        if (baseUrl === liveDynamicTunnel) {
+          cachedTunnelUrl = null;
+          lastCacheTime = 0;
+        }
         continue;
       }
 
@@ -328,8 +332,38 @@ export async function fetchBackend(path: string, options: RequestInit = {}): Pro
       return res;
     } catch (err: unknown) {
       lastError = err;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (baseUrl === liveDynamicTunnel) {
+        cachedTunnelUrl = null;
+        lastCacheTime = 0;
+        // Retry once after brief backoff in case Cloudflare Quick Tunnel had a transient socket drop or rotated URL
+        if (!isHealthCheck) {
+          try {
+            await new Promise((r) => setTimeout(r, 250));
+            const refreshedTunnel = await getLiveTunnelUrl();
+            const retryUrl = refreshedTunnel || baseUrl;
+            const retryHeaders = new Headers(options.headers || {});
+            retryHeaders.set('ngrok-skip-browser-warning', '69420');
+            if (internalApiKey) {
+              retryHeaders.set('X-Internal-API-Key', internalApiKey);
+            }
+            const retryCtrl = new AbortController();
+            const retryTimer = setTimeout(() => retryCtrl.abort(), 45000);
+            const retryRes = await fetch(`${retryUrl}${normalizedPath}`, {
+              ...options,
+              headers: retryHeaders,
+              signal: options.signal || retryCtrl.signal,
+            });
+            clearTimeout(retryTimer);
+            if (retryRes.ok || ![502, 503, 504, 520, 521, 522, 523, 524, 530].includes(retryRes.status)) {
+              return retryRes;
+            }
+          } catch (retryErr: unknown) {
+            lastError = retryErr;
+          }
+        }
+      }
       if (!isHealthCheck) {
-        const errMsg = err instanceof Error ? err.message : String(err);
         console.warn(`[fetchBackend] Connection to ${baseUrl}${normalizedPath} failed:`, errMsg);
       }
     }

@@ -209,6 +209,13 @@ export default function LiveScan() {
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [isLoadingSession, setIsLoadingSession] = useState(true);
 
+  // Clear previous session's inspected photos & result modals whenever activeSession changes
+  useEffect(() => {
+    setInspectedPhotos([]);
+    setIsInspectorOpen(false);
+    setUploadResultModal(null);
+  }, [activeSession?.id]);
+
   // Restore staged photos from IndexedDB on session mount / refresh (ADR-052)
   useEffect(() => {
     if (!activeSession?.id) return;
@@ -969,6 +976,8 @@ export default function LiveScan() {
   const handleProcessBatchAttendance = async () => {
     if (queuedPhotos.length === 0 || !activeSession) return;
 
+    setInspectedPhotos([]);
+    setIsInspectorOpen(false);
     setIsProcessing(true);
     const total = queuedPhotos.length;
     setBatchProgress({ current: 0, total });
