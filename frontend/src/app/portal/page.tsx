@@ -6,7 +6,7 @@ import {
   GraduationCap, BookOpen, CheckCircle2, AlertTriangle, XCircle,
   Calendar, Clock, Smartphone, LogOut, KeyRound,
   RefreshCw, ChevronDown, User, Sparkles, Check, ArrowUpRight, Camera, ShieldCheck,
-  Eye, EyeOff, WifiOff, X
+  Eye, EyeOff, WifiOff, X, Loader2
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useOfflineStatus, useModalBehavior } from "@/hooks";
@@ -194,6 +194,21 @@ export default function StudentPortalPage() {
 
   // Face ID Biometric Registration modal state
   const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
+
+  // Instant navigation feedback for Attend button (prevents double-tap on slow networks)
+  const [isNavigatingToAttend, setIsNavigatingToAttend] = useState(false);
+
+  useEffect(() => {
+    const resetAttendNav = () => setIsNavigatingToAttend(false);
+    window.addEventListener("pageshow", resetAttendNav);
+    return () => window.removeEventListener("pageshow", resetAttendNav);
+  }, []);
+
+  useEffect(() => {
+    if (!isNavigatingToAttend) return;
+    const fallbackTimer = setTimeout(() => setIsNavigatingToAttend(false), 12000);
+    return () => clearTimeout(fallbackTimer);
+  }, [isNavigatingToAttend]);
 
   // User Profile Dropdown Menu State
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -559,12 +574,28 @@ export default function StudentPortalPage() {
           <Link
             href="/selfieattend"
             prefetch={false}
-            className="flex items-center gap-1.5 py-1.5 px-2.5 sm:px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-all shadow-sm group shrink-0"
-            title="Mark Attendance"
+            aria-busy={isNavigatingToAttend}
+            onClick={(e) => {
+              if (isNavigatingToAttend) {
+                e.preventDefault();
+                return;
+              }
+              setIsNavigatingToAttend(true);
+            }}
+            className={`flex items-center gap-1.5 py-1.5 px-2.5 sm:px-3 rounded-xl border text-emerald-300 text-xs font-semibold transition-all shadow-sm group shrink-0 ${
+              isNavigatingToAttend
+                ? "bg-emerald-500/20 border-emerald-400/50 ring-2 ring-emerald-500/25 cursor-wait opacity-90"
+                : "bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 active:scale-95"
+            }`}
+            title={isNavigatingToAttend ? "Opening Selfie Attendance..." : "Mark Attendance"}
           >
-            <Smartphone className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform shrink-0" />
-            <span className="hidden sm:inline">Attendance</span>
-            <span className="sm:hidden text-[11px]">Attend</span>
+            {isNavigatingToAttend ? (
+              <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
+            ) : (
+              <Smartphone className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform shrink-0" />
+            )}
+            <span className="hidden sm:inline">{isNavigatingToAttend ? "Opening..." : "Attendance"}</span>
+            <span className="sm:hidden text-[11px]">{isNavigatingToAttend ? "Opening..." : "Attend"}</span>
           </Link>
 
           {/* Account Profile Dropdown Menu */}
