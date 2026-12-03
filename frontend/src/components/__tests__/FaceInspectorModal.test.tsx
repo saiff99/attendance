@@ -136,5 +136,52 @@ describe("FaceInspectorModal component (ADR-051)", () => {
 
     expect(handleClose).toHaveBeenCalled();
   });
+
+  it("displays compact roll number on small groups and hides floating pills in crowded scenes until tapped", async () => {
+    const user = userEvent.setup();
+    render(
+      <FaceInspectorModal
+        isOpen={true}
+        photos={mockPhotos}
+        absentStudents={mockAbsentStudents}
+        onClose={vi.fn()}
+        onManualMarkPresent={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    // Small group (<=5 faces): shows compact roll number '101' instead of full name 'SK SAIFUDDIN'
+    expect(screen.getByText("101")).toBeInTheDocument();
+    expect(screen.queryByText("SK SAIFUDDIN")).not.toBeInTheDocument();
+
+    // Crowded classroom (>5 faces): hides floating text pills at 1x zoom until a face is tapped
+    const crowdedFaces: DetectedFaceBox[] = Array.from({ length: 8 }, (_, idx) => ({
+      face_id: `face_${idx}`,
+      bbox: [idx * 50, 50, idx * 50 + 40, 110],
+      bbox_norm: [idx * 0.1, 0.1, 0.08, 0.12],
+      det_score: 0.9,
+      matched: true,
+      student_id: `s-${idx}`,
+      student_name: `STUDENT LONG NAME ${idx}`,
+      student_roll: `${26000 + idx}`,
+      confidence: 0.95,
+    }));
+
+    render(
+      <FaceInspectorModal
+        isOpen={true}
+        photos={[{ ...mockPhotos[0], faces: crowdedFaces }]}
+        absentStudents={mockAbsentStudents}
+        onClose={vi.fn()}
+        onManualMarkPresent={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.queryByText("26000")).not.toBeInTheDocument();
+
+    const firstBox = screen.getByTitle("STUDENT LONG NAME 0 (26000)");
+    await user.click(firstBox);
+    expect(screen.getByText("26000")).toBeInTheDocument();
+    expect(screen.getByText("STUDENT LONG NAME 0")).toBeInTheDocument();
+  });
 });
 

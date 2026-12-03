@@ -461,6 +461,11 @@ export function FaceInspectorModal({
               const [leftNorm, topNorm, widthNorm, heightNorm] = face.bbox_norm;
               const isSelected = selectedFaceId === face.face_id;
               const isIdentified = face.matched || face.isManuallyAssigned;
+              const isCrowdedScene = visibleFaces.length > 5;
+              const showExpandedPill = !isCrowdedScene || scale >= 1.5 || isSelected;
+              const compactLabel =
+                face.student_roll ||
+                (face.student_name ? face.student_name.split(" ")[0] : "ID");
 
               return (
                 <div
@@ -473,10 +478,10 @@ export function FaceInspectorModal({
                     isIdentified
                       ? isSelected
                         ? "border-2 border-emerald-400 ring-2 ring-emerald-400/50 bg-emerald-500/20 shadow-lg shadow-emerald-500/30 z-30"
-                        : "border-2 border-emerald-500/80 hover:border-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 z-10"
+                        : "border border-emerald-500/80 hover:border-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 z-10"
                       : isSelected
                       ? "border-2 border-rose-400 ring-2 ring-rose-400/50 bg-rose-500/25 shadow-lg shadow-rose-500/30 z-30 animate-pulse"
-                      : "border-2 border-rose-500/85 hover:border-rose-400 bg-rose-500/15 hover:bg-rose-500/25 z-20"
+                      : "border border-rose-500/85 hover:border-rose-400 bg-rose-500/15 hover:bg-rose-500/25 z-20"
                   }`}
                   style={{
                     left: `${leftNorm * 100}%`,
@@ -490,31 +495,42 @@ export function FaceInspectorModal({
                       : "Unrecognized Face - Tap to manually identify"
                   }
                 >
-                  {/* Identification Pill Badge floating above the box */}
-                  <div
-                    className={`absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold shadow-md pointer-events-none flex items-center gap-1 ${
-                      isIdentified
-                        ? "bg-emerald-600/95 text-white"
-                        : "bg-rose-600/95 text-white"
-                    }`}
-                  >
-                    {isIdentified ? (
-                      <>
-                        <Check className="w-2.5 h-2.5" />
-                        <span className="truncate max-w-[120px]">{face.student_name}</span>
-                        {face.confidence && (
-                          <span className="opacity-80 font-mono">
-                            {Math.round(face.confidence * 100)}%
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircle className="w-2.5 h-2.5" />
-                        <span>Unrecognized</span>
-                      </>
-                    )}
-                  </div>
+                  {/* Zoom-Adaptive Roll-Number Pill / Compact Crowded-Classroom Dot */}
+                  {showExpandedPill ? (
+                    <div
+                      className={`absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold shadow-md pointer-events-none flex items-center gap-0.5 ${
+                        isIdentified
+                          ? "bg-emerald-600/95 text-white"
+                          : "bg-rose-600/95 text-white"
+                      }`}
+                    >
+                      {isIdentified ? (
+                        <>
+                          <Check className="w-2.5 h-2.5 shrink-0" />
+                          <span className="font-mono tracking-tight">{compactLabel}</span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle className="w-2.5 h-2.5 shrink-0" />
+                          <span>Unrecognized</span>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      className={`absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full shadow pointer-events-none flex items-center justify-center border border-slate-950 ${
+                        isIdentified
+                          ? "bg-emerald-500 text-white"
+                          : "bg-rose-500 text-white"
+                      }`}
+                    >
+                      {isIdentified ? (
+                        <Check className="w-2 h-2 stroke-[3]" />
+                      ) : (
+                        <AlertCircle className="w-2 h-2 stroke-[3]" />
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
