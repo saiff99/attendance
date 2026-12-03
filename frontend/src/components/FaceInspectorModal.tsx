@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState, useRef, useMemo, useCallback } from "react";
+import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import {
   X, ZoomIn, ZoomOut, RotateCcw, Check, UserCheck, AlertCircle,
   Search, ChevronLeft, ChevronRight, Eye, CheckCircle2,
@@ -73,6 +73,35 @@ export function FaceInspectorModal({
   }
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const touchStartScaleRef = useRef<number>(1);
+
+  // Prevent native browser/iOS Safari whole-page pinch-zoom inside the image viewport
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!isOpen || !el) return;
+
+    const preventGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    const preventMultiTouchScrollZoom = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+
+    el.addEventListener("gesturestart", preventGesture, { passive: false });
+    el.addEventListener("gesturechange", preventGesture, { passive: false });
+    el.addEventListener("gestureend", preventGesture, { passive: false });
+    el.addEventListener("touchmove", preventMultiTouchScrollZoom, { passive: false });
+
+    return () => {
+      el.removeEventListener("gesturestart", preventGesture);
+      el.removeEventListener("gesturechange", preventGesture);
+      el.removeEventListener("gestureend", preventGesture);
+      el.removeEventListener("touchmove", preventMultiTouchScrollZoom);
+    };
+  }, [isOpen]);
 
   // Hook for standard ESC / backdrop behavior
   useModalBehavior({
@@ -175,12 +204,14 @@ export function FaceInspectorModal({
     setIsDragging(false);
   };
 
-  // Touch Drag & Pinch-to-Zoom
+  // Touch Drag & Smooth Pinch-to-Zoom (isolated to image viewport)
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       touchDistanceRef.current = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+      touchStartScaleRef.current = scale;
+      setIsDragging(false);
     } else if (e.touches.length === 1 && scale > 1) {
       setIsDragging(true);
       dragStartRef.current = {
@@ -193,15 +224,14 @@ export function FaceInspectorModal({
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (e.touches.length === 2 && touchDistanceRef.current !== null) {
+    if (e.touches.length === 2 && touchDistanceRef.current !== null && touchDistanceRef.current > 0) {
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
-      const diff = dist - touchDistanceRef.current;
-      if (Math.abs(diff) > 8) {
-        if (diff > 0) handleZoomIn();
-        else handleZoomOut();
-        touchDistanceRef.current = dist;
+      const nextScale = Math.min(4, Math.max(1, touchStartScaleRef.current * (dist / touchDistanceRef.current)));
+      setScale(nextScale);
+      if (nextScale <= 1.01) {
+        setPan({ x: 0, y: 0 });
       }
     } else if (e.touches.length === 1 && isDragging && scale > 1) {
       const dx = e.touches[0].clientX - dragStartRef.current.x;
@@ -394,19 +424,8 @@ export function FaceInspectorModal({
             </button>
           </div>
 
-          {/* Zoom & Pan Toolbar */}
+          {/* Zoom & Pan Toolbar (Minus on Left, 100% Center, Plus on Right) */}
           <div className="flex items-center gap-1 bg-slate-800/90 rounded-xl p-1 border border-slate-700/60 ml-auto">
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              className="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-              title="Zoom In (+)"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-[10px] font-mono px-1.5 text-slate-300 font-bold min-w-[36px] text-center">
-              {Math.round(scale * 100)}%
-            </span>
             <button
               type="button"
               onClick={handleZoomOut}
@@ -414,6 +433,17 @@ export function FaceInspectorModal({
               title="Zoom Out (-)"
             >
               <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="text-[10px] font-mono px-1.5 text-slate-300 font-bold min-w-[36px] text-center">
+              {Math.round(scale * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              className="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+              title="Zoom In (+)"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
             </button>
             {scale !== 1 && (
               <button
@@ -430,7 +460,8 @@ export function FaceInspectorModal({
 
         {/* Main Canvas Viewport with Pan & Pinch-to-Zoom */}
         <div
-          className="flex-1 w-full h-full relative overflow-hidden bg-[#070A11] flex items-center justify-center select-none"
+          ref={viewportRef}
+          className="flex-1 w-full h-full relative overflow-hidden bg-[#070A11] flex items-center justify-center select-none touch-none"
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
