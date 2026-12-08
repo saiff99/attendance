@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import nextDynamic from "next/dynamic";
-import { Users, UserCheck, CalendarCheck, TrendingUp } from "lucide-react";
+import { Users, UserCheck, CalendarCheck, TrendingUp, ScanFace, ArrowRight } from "lucide-react";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { getStartOfTodayISO } from "@/lib/dateUtils";
 import { verifySessionToken, SESSION_COOKIE_NAME } from "@/lib/serverAuth";
@@ -96,18 +97,42 @@ export default async function Dashboard() {
   const totalRegistered = totalStudents || 0;
   const todayUniqueAbsent = Math.max(0, totalRegistered - todayUniquePresent);
 
+  const isFaculty = userSession?.role === 'Faculty';
+  const currentFacultyUsername = (userSession?.username || '').trim().toLowerCase().replace(/^@/, '');
+
   const enrichedRawSessions = (rawSessions || []).map((s) => {
     const meta = decodeSessionMetadata(s.instructor_name || "");
-    const facUser = (meta.facultyUsername || "").toLowerCase();
+    const rawFacUser = (meta.facultyUsername || "").trim().toLowerCase();
+    const facUser = rawFacUser.startsWith("@") ? rawFacUser.slice(1) : rawFacUser;
     return {
       ...s,
+      _facultyUsername: facUser,
       creator_name: userMap[facUser] || (meta.facultyUsername ? (meta.facultyUsername.startsWith("@") ? meta.facultyUsername.slice(1) : meta.facultyUsername) : null),
     };
   });
 
-  const lastClassPresent = rawSessions && rawSessions.length > 0 
-    ? ((rawSessions[0].attendance as Array<{ count?: number }>)?.[0]?.count || 0)
-    : 0;
+  const facultyOwnSessions = isFaculty && currentFacultyUsername
+    ? enrichedRawSessions.filter((s) => s._facultyUsername === currentFacultyUsername)
+    : enrichedRawSessions;
+
+  const lastClassPresent = isFaculty
+    ? (facultyOwnSessions.length > 0
+        ? ((facultyOwnSessions[0].attendance as Array<{ count?: number }>)?.[0]?.count || 0)
+        : 0)
+    : (rawSessions && rawSessions.length > 0
+        ? ((rawSessions[0].attendance as Array<{ count?: number }>)?.[0]?.count || 0)
+        : 0);
+
+  const startOfTodayMs = new Date(startOfToday).getTime();
+  const facultyTodayTotalPresent = isFaculty
+    ? facultyOwnSessions.reduce((sum, s) => {
+        const createdMs = new Date(s.created_at).getTime();
+        if (!Number.isNaN(createdMs) && createdMs >= startOfTodayMs) {
+          return sum + ((s.attendance as Array<{ count?: number }>)?.[0]?.count || 0);
+        }
+        return sum;
+      }, 0)
+    : (todayTotalPresent || 0);
 
   const last7DaysMap = new Map();
   for (let i = 6; i >= 0; i--) {
@@ -165,24 +190,66 @@ export default async function Dashboard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 mb-6 sm:mb-8">
-          {stats.map((item) => (
-            <div
-              key={item.name}
-              className="relative overflow-hidden rounded-xl bg-white dark:bg-gray-900 p-4 sm:p-6 shadow-sm border border-gray-100 dark:border-gray-800 flex items-center transition-colors duration-300"
-            >
-              <div className={`p-3 sm:p-4 rounded-xl ${item.bg} mr-3 sm:mr-4 shrink-0`}>
-                <item.icon className={`h-6 w-6 sm:h-8 sm:w-8 ${item.color}`} aria-hidden="true" />
+        {isFaculty ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6 mb-6 sm:mb-8">
+            <div className="relative overflow-hidden rounded-xl bg-white dark:bg-gray-900 p-4 sm:p-6 shadow-sm border border-gray-100 dark:border-gray-800 flex items-center transition-colors duration-300">
+              <div className="p-3 sm:p-4 rounded-xl bg-green-100 dark:bg-green-900/30 mr-3 sm:mr-4 shrink-0">
+                <UserCheck className="h-6 w-6 sm:h-8 sm:w-8 text-green-600 dark:text-green-400" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">{item.name}</p>
-                <p className="mt-0.5 sm:mt-1 text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white">{item.stat}</p>
+                <p className="truncate text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">Present Last Class</p>
+                <p className="mt-0.5 sm:mt-1 text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white">{lastClassPresent}</p>
               </div>
             </div>
-          ))}
-        </div>
 
-        <AttendanceChart data={chartData} todayPresent={todayUniquePresent} todayAbsent={todayUniqueAbsent} totalStudents={totalRegistered} />
+            <div className="relative overflow-hidden rounded-xl bg-white dark:bg-gray-900 p-4 sm:p-6 shadow-sm border border-gray-100 dark:border-gray-800 flex items-center transition-colors duration-300">
+              <div className="p-3 sm:p-4 rounded-xl bg-violet-100 dark:bg-violet-900/30 mr-3 sm:mr-4 shrink-0">
+                <CalendarCheck className="h-6 w-6 sm:h-8 sm:w-8 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">Today&apos;s Total</p>
+                <p className="mt-0.5 sm:mt-1 text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white">{facultyTodayTotalPresent}</p>
+              </div>
+            </div>
+
+            <Link
+              href="/live-scan"
+              className="group relative overflow-hidden rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 p-4 sm:p-6 shadow-md shadow-indigo-600/20 border border-indigo-500/40 flex items-center justify-between transition-all duration-200 active:scale-[0.98]"
+            >
+              <div className="flex items-center min-w-0">
+                <div className="p-3 sm:p-4 rounded-xl bg-white/15 mr-3 sm:mr-4 shrink-0">
+                  <ScanFace className="h-6 w-6 sm:h-8 sm:w-8 text-white" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm sm:text-base font-bold text-white">Start Live Scan</p>
+                  <p className="mt-0.5 text-xs text-indigo-100 truncate">Take classroom attendance</p>
+                </div>
+              </div>
+              <ArrowRight className="h-5 w-5 text-white/80 group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 mb-6 sm:mb-8">
+              {stats.map((item) => (
+                <div
+                  key={item.name}
+                  className="relative overflow-hidden rounded-xl bg-white dark:bg-gray-900 p-4 sm:p-6 shadow-sm border border-gray-100 dark:border-gray-800 flex items-center transition-colors duration-300"
+                >
+                  <div className={`p-3 sm:p-4 rounded-xl ${item.bg} mr-3 sm:mr-4 shrink-0`}>
+                    <item.icon className={`h-6 w-6 sm:h-8 sm:w-8 ${item.color}`} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400">{item.name}</p>
+                    <p className="mt-0.5 sm:mt-1 text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white">{item.stat}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <AttendanceChart data={chartData} todayPresent={todayUniquePresent} todayAbsent={todayUniqueAbsent} totalStudents={totalRegistered} />
+          </>
+        )}
 
         <RecentClassSessionsTable initialSessions={enrichedRawSessions || []} userRole={userSession?.role || null} />
       </div>
