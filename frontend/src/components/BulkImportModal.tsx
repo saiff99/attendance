@@ -183,6 +183,7 @@ export function BulkImportModal({
           if (/a\b|group a|batch a/i.test(rawBatch)) batch = "Group A";
           else if (/b\b|group b|batch b/i.test(rawBatch)) batch = "Group B";
           else if (/c\b|group c|batch c/i.test(rawBatch)) batch = "Group C";
+          else if (/d\b|group d|batch d/i.test(rawBatch)) batch = "Group D";
           else if (rawBatch) batch = rawBatch;
         }
 
@@ -241,6 +242,12 @@ export function BulkImportModal({
           name: "RAHUL ROY",
           year: selectedYear || "1st Year",
           group: "Group C",
+        },
+        {
+          roll: "26301",
+          name: "ANANYA SEN",
+          year: selectedYear || "1st Year",
+          group: "Group D",
         },
       ];
 

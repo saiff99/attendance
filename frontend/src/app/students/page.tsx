@@ -651,7 +651,7 @@ export default function StudentDirectory() {
 
               {/* Sub-Group Filter Pills */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                {['All', 'Group A', 'Group B', 'Group C'].map((b) => {
+                {['All', 'Group A', 'Group B', 'Group C', 'Group D'].map((b) => {
                   const bCount = students.filter(s => {
                     if (!s.academic_year?.startsWith(activeView)) return false;
                     if (b === 'All') return true;
@@ -1486,6 +1486,7 @@ export default function StudentDirectory() {
                       <option value="Group A">Group A</option>
                       <option value="Group B">Group B</option>
                       <option value="Group C">Group C</option>
+                      <option value="Group D">Group D</option>
                     </select>
                   </div>
                 </div>

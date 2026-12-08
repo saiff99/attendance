@@ -200,6 +200,8 @@ export async function PATCH(
   }
 }
 
+export { PATCH as PUT };
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

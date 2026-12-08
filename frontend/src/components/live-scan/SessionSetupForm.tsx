@@ -105,6 +105,7 @@ export const SessionSetupForm = memo(function SessionSetupForm({
                 <option value="Group A" className="bg-white dark:bg-slate-900 text-gray-900 dark:text-white">Group A</option>
                 <option value="Group B" className="bg-white dark:bg-slate-900 text-gray-900 dark:text-white">Group B</option>
                 <option value="Group C" className="bg-white dark:bg-slate-900 text-gray-900 dark:text-white">Group C</option>
+                <option value="Group D" className="bg-white dark:bg-slate-900 text-gray-900 dark:text-white">Group D</option>
               </select>
             </div>
           </div>

@@ -150,13 +150,13 @@ export default function UsersManagementPage() {
     setIsEditSubmitting(true);
     try {
       const res = await fetch(`/api/users/${userToEdit.id}`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(editFormData),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        setEditError(data.error || "Failed to update user.");
+        setEditError(data.error || `Failed to update user (HTTP ${res.status}).`);
         return;
       }
       setActionSuccess(`Staff account for "${editFormData.full_name}" updated successfully.`);
