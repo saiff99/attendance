@@ -252,6 +252,36 @@ class TestVectorizedFaceMatching(unittest.TestCase):
         self.assertEqual(det_boxes[1]["bbox"], [400.0, 80.0, 550.0, 320.0])
         self.assertEqual(det_boxes[1]["bbox_norm"], [0.4, 0.1, 0.15, 0.3])
 
+    def test_min_face_size_and_borderline_guard(self):
+        """Tiny <18px faces are skipped; 18-24px faces require det_score>=0.45 and sim>=0.46."""
+        target_vec = np.array(self.students[0]["face_encoding"], dtype=np.float32)
+        rand_vec = np.random.randn(512).astype(np.float32)
+        ortho_vec = rand_vec - np.dot(rand_vec, target_vec) * target_vec
+        ortho_vec = ortho_vec / float(norm(ortho_vec))
+        # Create a borderline 0.43 similarity probe
+        probe_43 = 0.43 * target_vec + np.sqrt(1.0 - 0.43**2) * ortho_vec
+
+        # 1. Tiny 14x16px face on 1280px image -> skipped completely
+        tiny_face = MockFace(embedding=target_vec, det_score=0.90, bbox=[10.0, 10.0, 24.0, 26.0])
+        # 2. Borderline 20x25px face with 0.43 sim -> NOT matched (requires >= 0.46)
+        borderline_low_sim = MockFace(embedding=probe_43, det_score=0.75, bbox=[100.0, 100.0, 120.0, 125.0])
+        # 3. Borderline 22x28px face with 1.0 sim and det_score=0.71 -> MATCHED
+        borderline_strong = MockFace(embedding=target_vec, det_score=0.71, bbox=[200.0, 100.0, 222.0, 128.0])
+
+        rec, det_boxes = match_faces_with_inspection(
+            [tiny_face, borderline_low_sim, borderline_strong],
+            self.students,
+            similarity_threshold=0.42,
+            det_score_threshold=0.32,
+            image_width=1280,
+            image_height=720,
+            min_face_size=18,
+        )
+        self.assertEqual(len(det_boxes), 2)
+        self.assertFalse(det_boxes[0]["matched"])
+        self.assertTrue(det_boxes[1]["matched"])
+        self.assertEqual(len(rec), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

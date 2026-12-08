@@ -187,7 +187,8 @@ async def process_attendance(request: Request, file: UploadFile = File(...), ses
             det_score_threshold=0.32,
             enrolled_matrix=enrolled_matrix,
             image_width=w,
-            image_height=h
+            image_height=h,
+            min_face_size=18,
         )
         return rec, det_boxes, meta
 

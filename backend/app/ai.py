@@ -235,6 +235,7 @@ def match_faces_with_inspection(
     enrolled_matrix: Optional[np.ndarray] = None,
     image_width: int = 0,
     image_height: int = 0,
+    min_face_size: int = 0,
 ) -> tuple[list, list]:
     """
     Vectorized 2D Matrix Cosine Similarity matching for batch face recognition,
@@ -301,6 +302,21 @@ def match_faces_with_inspection(
             except Exception:
                 pass
 
+        effective_sim_threshold = float(similarity_threshold)
+        if min_face_size > 0 and image_width > 0 and image_height > 0 and len(raw_bbox) == 4:
+            scale_ref = 1280.0 / float(max(image_width, image_height))
+            min_norm_dim = min(
+                max(0.0, raw_bbox[2] - raw_bbox[0]) * scale_ref,
+                max(0.0, raw_bbox[3] - raw_bbox[1]) * scale_ref,
+            )
+            if min_norm_dim < float(min_face_size):
+                continue
+            # Borderline distant face (18-24px at 1280px scale): require stronger detection & match confidence
+            if min_norm_dim < 24.0:
+                if det_score < 0.45:
+                    continue
+                effective_sim_threshold = max(effective_sim_threshold, 0.46)
+
         bbox_norm = None
         if image_width > 0 and image_height > 0 and len(raw_bbox) == 4:
             x1, y1, x2, y2 = raw_bbox
@@ -326,7 +342,7 @@ def match_faces_with_inspection(
             continue
 
         best_match_student = None
-        highest_sim = float(similarity_threshold)
+        highest_sim = effective_sim_threshold
 
         # Fast Vectorized 2D Matrix Path (AVX2/BLAS accelerated)
         if has_matrix and enc_matrix is not None and len(unknown_encoding) == 512:
