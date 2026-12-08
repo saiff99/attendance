@@ -214,18 +214,18 @@ export default async function Dashboard() {
 
             <Link
               href="/live-scan"
-              className="group relative overflow-hidden rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 p-4 sm:p-6 shadow-md shadow-indigo-600/20 border border-indigo-500/40 flex items-center justify-between transition-all duration-200 active:scale-[0.98]"
+              className="group relative overflow-hidden rounded-xl bg-white dark:bg-gray-900 dark:bg-gradient-to-br dark:from-gray-900 dark:to-indigo-950/40 hover:bg-gray-50 dark:hover:to-indigo-950/60 p-4 sm:p-6 shadow-sm border border-indigo-200 dark:border-indigo-500/30 hover:border-indigo-400 dark:hover:border-indigo-400/60 flex items-center justify-between transition-all duration-200 active:scale-[0.98]"
             >
               <div className="flex items-center min-w-0">
-                <div className="p-3 sm:p-4 rounded-xl bg-white/15 mr-3 sm:mr-4 shrink-0">
-                  <ScanFace className="h-6 w-6 sm:h-8 sm:w-8 text-white" aria-hidden="true" />
+                <div className="p-3 sm:p-4 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 mr-3 sm:mr-4 shrink-0">
+                  <ScanFace className="h-6 w-6 sm:h-8 sm:w-8 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm sm:text-base font-bold text-white">Start Live Scan</p>
-                  <p className="mt-0.5 text-xs text-indigo-100 truncate">Take classroom attendance</p>
+                  <p className="truncate text-sm sm:text-base font-semibold text-gray-900 dark:text-white">Start Live Scan</p>
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400 truncate">Take classroom attendance</p>
                 </div>
               </div>
-              <ArrowRight className="h-5 w-5 text-white/80 group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
+              <ArrowRight className="h-5 w-5 text-indigo-600 dark:text-indigo-400 group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
             </Link>
           </div>
         ) : (
