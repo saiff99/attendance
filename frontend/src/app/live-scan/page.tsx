@@ -197,6 +197,8 @@ export default function LiveScan() {
     photoBreakdown?: Array<{ label: string; count: number }>;
     isError?: boolean;
     errorMessage?: string;
+    succeededCount?: number;
+    failedCount?: number;
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -974,12 +976,13 @@ export default function LiveScan() {
 
   // Process all staged classroom photos with dual-connection concurrent upload (2x Concurrency)
   const handleProcessBatchAttendance = async () => {
-    if (queuedPhotos.length === 0 || !activeSession) return;
+    const photosToProcess = [...queuedPhotos];
+    if (photosToProcess.length === 0 || !activeSession) return;
 
     setInspectedPhotos([]);
     setIsInspectorOpen(false);
     setIsProcessing(true);
-    const total = queuedPhotos.length;
+    const total = photosToProcess.length;
     setBatchProgress({ current: 0, total });
     setProcessingStatusText(`Starting AI attendance for ${total} classroom photo${total > 1 ? "s" : ""} (Dual Connection)...`);
 
@@ -990,70 +993,103 @@ export default function LiveScan() {
       const CONCURRENCY_LIMIT = 2;
       let completedCount = 0;
 
-      // Execute dual-connection concurrent upload pipeline with guaranteed in-order results
+      // Execute dual-connection concurrent upload pipeline with per-photo partial-success preservation
       const perPhotoResults = await runConcurrentPool(
-        queuedPhotos,
+        photosToProcess,
         CONCURRENCY_LIMIT,
         async (item) => {
-          // Zero-Wait Pre-Compression: Grab pre-compressed file or immediate fallback
-          const fileToUpload = item.optimizedFile || item.file;
-
-          // Upload to /api/process-attendance with exponential backoff retry on mobile network flakes
-          const result = await executeWithRetry(
-            async () => {
-              const formData = new FormData();
-              formData.append("file", fileToUpload);
-              formData.append("session_id", activeSession.id);
-
-              const response = await fetch('/api/process-attendance', {
-                method: "POST",
-                body: formData,
-              });
-
-              if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                const message =
-                  errorData.detail || errorData.error || `HTTP ${response.status}: Failed to process ${item.label}`;
-                const error = new Error(message) as Error & { status?: number };
-                error.status = response.status;
-                throw error;
-              }
-
-              return await response.json();
-            },
-            {
-              maxRetries: 2,
-              initialDelayMs: 500,
-              onRetry: (attempt, maxRetries) => {
-                setProcessingStatusText(`Network drop on ${item.label}, retrying (${attempt}/${maxRetries})...`);
-              },
+          try {
+            // Zero-Wait Pre-Compression: Grab pre-compressed file or immediate fallback
+            const fileToUpload = item.optimizedFile || item.file;
+            if (!fileToUpload || fileToUpload.size === 0) {
+              throw new Error(`${item.label} is empty or unreadable. Please re-capture.`);
             }
-          );
+            const safeFilename =
+              (fileToUpload instanceof File && fileToUpload.name) ||
+              item.file?.name ||
+              `${item.label.toLowerCase().replace(/\s+/g, "-")}.jpg`;
 
-          const recognizedList: Array<{ name: string; confidence?: number }> = (result.recognized as Array<{ name: string; confidence?: number }>) || [];
-          const detectedFaces: DetectedFaceBox[] = (result.detected_faces as DetectedFaceBox[]) || [];
-          const imageWidth = (result.image_meta?.width as number) || 0;
-          const imageHeight = (result.image_meta?.height as number) || 0;
+            // Upload to /api/process-attendance with exponential backoff retry on mobile network flakes
+            const result = await executeWithRetry(
+              async () => {
+                const formData = new FormData();
+                formData.append("file", fileToUpload, safeFilename);
+                formData.append("session_id", activeSession.id);
 
-          completedCount++;
-          setBatchProgress({ current: completedCount, total });
-          setProcessingStatusText(`Scanned ${completedCount} of ${total} photos with AI...`);
+                const response = await fetch('/api/process-attendance', {
+                  method: "POST",
+                  body: formData,
+                });
 
-          return {
-            id: item.id,
-            label: item.label,
-            previewUrl: item.previewUrl,
-            count: recognizedList.length,
-            recognized: recognizedList,
-            faces: detectedFaces,
-            imageWidth,
-            imageHeight,
-          };
+                if (!response.ok) {
+                  const errorData = await response.json().catch(() => ({}));
+                  const message =
+                    errorData.detail || errorData.error || `HTTP ${response.status}: Failed to process ${item.label}`;
+                  const error = new Error(message) as Error & { status?: number };
+                  error.status = response.status;
+                  throw error;
+                }
+
+                return await response.json();
+              },
+              {
+                maxRetries: 2,
+                initialDelayMs: 500,
+                onRetry: (attempt, maxRetries) => {
+                  setProcessingStatusText(`Network drop on ${item.label}, retrying (${attempt}/${maxRetries})...`);
+                },
+              }
+            );
+
+            const recognizedList: Array<{ name: string; confidence?: number }> = (result.recognized as Array<{ name: string; confidence?: number }>) || [];
+            const detectedFaces: DetectedFaceBox[] = (result.detected_faces as DetectedFaceBox[]) || [];
+            const imageWidth = (result.image_meta?.width as number) || 0;
+            const imageHeight = (result.image_meta?.height as number) || 0;
+
+            completedCount++;
+            setBatchProgress({ current: completedCount, total });
+            setProcessingStatusText(`Scanned ${completedCount} of ${total} photos with AI...`);
+
+            return {
+              status: "ok" as const,
+              id: item.id,
+              label: item.label,
+              previewUrl: item.previewUrl,
+              count: recognizedList.length,
+              recognized: recognizedList,
+              faces: detectedFaces,
+              imageWidth,
+              imageHeight,
+            };
+          } catch (photoErr: any) {
+            completedCount++;
+            setBatchProgress({ current: completedCount, total });
+            return {
+              status: "failed" as const,
+              id: item.id,
+              label: item.label,
+              errorMessage: photoErr?.message || `Failed to process ${item.label}`,
+            };
+          }
         }
       );
 
-      // In-order aggregation of unique recognized students across all classroom photos
-      perPhotoResults.forEach((res) => {
+      const succeededResults = perPhotoResults.filter(
+        (r): r is Extract<typeof r, { status: "ok" }> => r.status === "ok"
+      );
+      const failedResults = perPhotoResults.filter(
+        (r): r is Extract<typeof r, { status: "failed" }> => r.status === "failed"
+      );
+      const succeededIds = new Set(succeededResults.map((r) => r.id));
+
+      // Remove only succeeded photos from staging queue & IndexedDB; keep failed photos safe for 1-tap retry
+      if (succeededIds.size > 0) {
+        succeededIds.forEach((id) => deleteStagedPhoto(id));
+        setQueuedPhotos((prev) => prev.filter((p) => !succeededIds.has(p.id)));
+      }
+
+      // In-order aggregation of unique recognized students across all succeeded classroom photos
+      succeededResults.forEach((res) => {
         photoBreakdown.push({ label: res.label, count: res.count });
         res.recognized.forEach((rec) => {
           if (!allRecognizedMap.has(rec.name)) {
@@ -1062,40 +1098,65 @@ export default function LiveScan() {
         });
       });
 
-      // 3. Refresh live logs in the sidebar
-      await fetchLogs();
+      const finalRecognized = Array.from(allRecognizedMap.values());
 
-      // Revoke previous inspectedPhotos object URLs if any to prevent memory leaks
-      inspectedPhotos.forEach((p) => {
-        try { URL.revokeObjectURL(p.previewUrl); } catch {}
-      });
+      if (succeededResults.length > 0) {
+        // Refresh live logs in the sidebar for processed photos
+        await fetchLogs();
 
-      // Populate interactive face inspection photos (ADR-051)
-      const inspectorItems: InspectorPhotoItem[] = perPhotoResults.map((r) => ({
-        id: r.id,
-        label: r.label,
-        previewUrl: r.previewUrl,
-        faces: r.faces,
-        imageWidth: r.imageWidth,
-        imageHeight: r.imageHeight,
-      }));
-      setInspectedPhotos(inspectorItems);
+        // Revoke previous inspectedPhotos object URLs if any to prevent memory leaks
+        inspectedPhotos.forEach((p) => {
+          try { URL.revokeObjectURL(p.previewUrl); } catch {}
+        });
 
-      // Clean up tray staging queue without revoking current preview URLs (transferred to inspectorItems)
-      setQueuedPhotos([]);
-      if (activeSession?.id) {
-        clearStagedPhotosForSession(activeSession.id);
+        // Populate interactive face inspection photos (ADR-051)
+        const inspectorItems: InspectorPhotoItem[] = succeededResults.map((r) => ({
+          id: r.id,
+          label: r.label,
+          previewUrl: r.previewUrl,
+          faces: r.faces,
+          imageWidth: r.imageWidth,
+          imageHeight: r.imageHeight,
+        }));
+        setInspectedPhotos(inspectorItems);
       }
 
-      const finalRecognized = Array.from(allRecognizedMap.values());
-      setUploadResultModal({
-        isOpen: true,
-        count: finalRecognized.length,
-        recognized: finalRecognized,
-        totalPhotos: total,
-        photoBreakdown,
-        isError: false,
-      });
+      if (failedResults.length === 0) {
+        if (activeSession?.id) {
+          clearStagedPhotosForSession(activeSession.id);
+        }
+        setUploadResultModal({
+          isOpen: true,
+          count: finalRecognized.length,
+          recognized: finalRecognized,
+          totalPhotos: total,
+          photoBreakdown,
+          isError: false,
+        });
+      } else if (succeededResults.length > 0) {
+        setUploadResultModal({
+          isOpen: true,
+          count: finalRecognized.length,
+          recognized: finalRecognized,
+          totalPhotos: total,
+          photoBreakdown,
+          isError: true,
+          succeededCount: succeededResults.length,
+          failedCount: failedResults.length,
+          errorMessage: `${succeededResults.length} of ${total} photos processed (${finalRecognized.length} student${finalRecognized.length === 1 ? "" : "s"} marked). ${failedResults.length} photo${failedResults.length === 1 ? "" : "s"} failed (${failedResults[0].errorMessage}). Tap Retry below to upload only the remaining ${failedResults.length} photo${failedResults.length === 1 ? "" : "s"}.`,
+        });
+      } else {
+        setUploadResultModal({
+          isOpen: true,
+          count: 0,
+          recognized: [],
+          totalPhotos: total,
+          isError: true,
+          succeededCount: 0,
+          failedCount: failedResults.length,
+          errorMessage: failedResults[0]?.errorMessage || "Failed to process classroom photos.",
+        });
+      }
     } catch (error: any) {
       console.error("Batch processing failed", error);
       setUploadResultModal({
@@ -1674,13 +1735,26 @@ export default function LiveScan() {
                   )}
 
                   <div className="flex gap-2.5 w-full">
-                    <button
-                      onClick={handleTriggerPhotoAction}
-                      className="flex-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-white bg-indigo-600 hover:bg-indigo-500 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
-                    >
-                      {activeTab === "photo" ? <Camera className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
-                      {activeTab === "photo" ? "Take Another Photo" : "Try Another Photo"}
-                    </button>
+                    {queuedPhotos.length > 0 ? (
+                      <button
+                        onClick={() => {
+                          setUploadResultModal(null);
+                          handleProcessBatchAttendance();
+                        }}
+                        className="flex-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-white bg-indigo-600 hover:bg-indigo-500 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                        Retry Remaining ({queuedPhotos.length} {queuedPhotos.length === 1 ? "Photo" : "Photos"})
+                      </button>
+                    ) : (
+                      <button
+                        onClick={handleTriggerPhotoAction}
+                        className="flex-1 py-2.5 px-4 rounded-xl font-semibold text-xs text-white bg-indigo-600 hover:bg-indigo-500 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                      >
+                        {activeTab === "photo" ? <Camera className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
+                        {activeTab === "photo" ? "Take Another Photo" : "Try Another Photo"}
+                      </button>
+                    )}
                     <button
                       onClick={() => setUploadResultModal(null)}
                       className="py-2.5 px-5 rounded-xl font-semibold text-xs text-gray-700 dark:text-slate-300 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all cursor-pointer"
