@@ -490,6 +490,29 @@ This document catalogs critical real-world edge cases, platform-specific quirks,
   Implemented `detect_closeup_faces()` in `backend/app/ai.py` to center-pad `<=640px` close-up frames onto a `1280x1280` black canvas (zero upscaling), restoring `det_score` to `0.73–0.85+` and cross-device cosine similarity to `0.84–0.92` (ADR-070).
 - **Rule:** Always pass 1-on-1 close-up webcam/selfie frames through `detect_closeup_faces()` instead of raw `app_fa.get()` when `AI_DET_SIZE` is `1280x1280`.
 
+---
+
+### Gotcha 28: Staff Edit Modal `PUT` vs `PATCH` HTTP Method Mismatch Causing `Unexpected end of JSON input`
+- **Symptom:**
+  Saving a staff username or profile edit in `/users` failed with the red warning `Failed to execute 'json' on 'Response': Unexpected end of JSON input`.
+- **Root Cause:**
+  `frontend/src/app/users/page.tsx` sent `method: 'PUT'` to `/api/users/[id]`, whereas `frontend/src/app/api/users/[id]/route.ts` only exported `PATCH` and `DELETE`. Next.js returned an empty-body `405 Method Not Allowed`, causing `res.json()` to throw.
+- **Architectural Fix:**
+  Aligned `frontend/src/app/users/page.tsx` to `method: 'PATCH'` and exported `export const PUT = PATCH;` in `frontend/src/app/api/users/[id]/route.ts` for backwards compatibility.
+- **Rule:** Keep client mutation methods synchronized with Next.js App Router HTTP exports and guard `res.json()` against empty error responses.
+
+---
+
+### Gotcha 29: Mobile `FormData` Parse Failure (`Failed to parse body as FormData.`) & All-or-Nothing Batch Retry Loss
+- **Symptom:**
+  Submitting Smart Camera photos on iOS Safari during unstable Wi-Fi showed `Network drop on Photo 1, retrying (2/2)...` followed by `Processing Failed: Failed to parse body as FormData.`, and the error modal only offered `Take Another Photo` / `Close` without retrying the staged photos.
+- **Root Cause:**
+  1. Truncated multipart uploads on mobile network drops or `IndexedDB`-restored `Blob`s without explicit filenames caused `await request.formData()` in `/api/process-attendance/route.ts` to throw `TypeError: Failed to parse body as FormData.` (HTTP 500).
+  2. `handleProcessBatchAttendance` in `frontend/src/app/live-scan/page.tsx` used fail-fast `runConcurrentPool`, discarding partial progress and forcing faculty to retake all `10–15` classroom photos.
+- **Architectural Fix:**
+  Added `size > 0` validation and explicit `safeFilename` in `FormData.append`, switched `handleProcessBatchAttendance` to per-photo partial-success tracking (evicting only succeeded photos from `queuedPhotos` / `IndexedDB`), and added a 1-tap `Retry Remaining (N Photos)` button in the error modal (ADR-073).
+- **Rule:** Always pass an explicit filename when appending `File`/`Blob` objects from `IndexedDB` to `FormData`, and never discard staged classroom photos on partial batch failure.
+
 
 
 

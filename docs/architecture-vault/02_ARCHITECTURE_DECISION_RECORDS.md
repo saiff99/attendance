@@ -1794,6 +1794,49 @@
   2. *Positive:* Cross-device ArcFace similarity between Mac enrollment, mobile enrollment, and mobile selfie/Smart Photo jumps from `-0.07` to `0.84–0.92`.
   3. *Positive:* Preserves `1280x1280` full-resolution detection for wide 300-student classroom group photos and CCTV streams.
 
+---
+
+### ADR-071: Adaptive Distant-Face Matching (`min_face_size=18`) & Borderline Confidence Guard in Smart Photo
+
+- **Status:** Accepted & Enforced
+- **Date:** 2026-12-08
+- **Context:**
+  When taking wide-angle classroom column photos from the front of a lecture hall, back-row faces can appear smaller than `22px` yet still belong to enrolled students, whereas tiny low-quality faces with borderline ArcFace similarity (`0.42–0.45`) pose an elevated false-positive risk across large cohorts.
+- **Decision:**
+  1. Set `min_face_size=18` in `/api/process-attendance` (`backend/app/routes.py`) so back-row faces in wide column shots remain eligible for matching.
+  2. Enforce a **Borderline Distant-Face Confidence Guard** in `match_faces_with_inspection()` (`backend/app/ai.py`): any match falling in `0.42 <= sim < 0.45` is accepted **only** if `det_score >= 0.45` and `min(face_w, face_h) >= 24px`. Matches with `sim >= 0.45` continue unaffected.
+- **Consequences:**
+  1. *Positive:* Prevents false-positive attendance attribution on small, blurry back-row faces while preserving high recall when faculty snap front + mid-hall column photos.
+
+---
+
+### ADR-072: Faculty-Scoped Dashboard Overview & Dark-Theme Action Isolation
+
+- **Status:** Accepted & Enforced
+- **Date:** 2026-12-08
+- **Context:**
+  `Faculty` users logging into the Dashboard (`frontend/src/app/page.tsx`) previously saw institution-wide `Total Students`, `Weekly Total`, `Attendance Trends`, and red `0% Present Today` donut charts, causing confusion when a faculty member only teaches a subset of cohorts.
+- **Decision:**
+  1. When `userSession?.role === 'Faculty'`, scope `Present Last Class` and `Today's Total` strictly to sessions created by the logged-in faculty member (matched via `decodeSessionMetadata(s.instructor_name).facultyUsername`).
+  2. Replace global student totals, weekly charts, and distribution donuts for `Faculty` with a 3-card row (`Present Last Class`, `Today's Total`, and a dark-theme-aligned `Start Live Scan` quick-action card linking to `/live-scan`), while preserving the full 4-card + chart overview for `Admin` and `Super Admin`.
+- **Consequences:**
+  1. *Positive:* Zero-extra-query faculty isolation using the already-fetched session list; eliminates confusion during live classroom demos and daily teaching.
+
+---
+
+### ADR-073: Partial-Batch Progress Preservation & 1-Tap Retry for Staged Classroom Photos
+
+- **Status:** Accepted & Enforced
+- **Date:** 2026-12-09
+- **Context:**
+  During multi-photo classroom attendance (`10–15` staged photos), an intermittent mobile network drop or `Failed to parse body as FormData.` error on one photo caused the entire batch promise to reject—showing only `Take Another Photo` / `Close` and forcing faculty to re-capture or re-upload already-succeeded photos.
+- **Decision:**
+  1. Wrap each photo upload inside `runConcurrentPool` in `frontend/src/app/live-scan/page.tsx` with per-item success/failure tracking, explicit `safeFilename` on `FormData.append`, and a `size > 0` integrity guard.
+  2. Evict **only** succeeded photo IDs from `queuedPhotos` and `IndexedDB` (`deleteStagedPhoto`) while preserving failed photos in place.
+  3. Update the `Processing Failed` modal to display partial-progress counts and a 1-tap **`Retry Remaining (N Photos)`** primary action whenever `queuedPhotos.length > 0`.
+- **Consequences:**
+  1. *Positive:* Faculty never lose `10–15` already-captured classroom photos on mid-batch cellular/Wi-Fi drops and can complete remaining uploads in a single tap.
+
 
 
 
