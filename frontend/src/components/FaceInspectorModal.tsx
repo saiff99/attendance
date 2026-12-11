@@ -77,10 +77,10 @@ export function FaceInspectorModal({
   const viewportRef = useRef<HTMLDivElement>(null);
   const touchStartScaleRef = useRef<number>(1);
 
-  // Prevent native browser/iOS Safari whole-page pinch-zoom inside the image viewport
+  // Prevent native browser/trackpad/iOS Safari whole-page pinch-zoom anywhere inside the Inspector modal
   useEffect(() => {
-    const el = viewportRef.current;
-    if (!isOpen || !el) return;
+    const modalEl = containerRef.current;
+    if (!isOpen || !modalEl) return;
 
     const preventGesture = (e: Event) => {
       e.preventDefault();
@@ -90,17 +90,24 @@ export function FaceInspectorModal({
         e.preventDefault();
       }
     };
+    const preventBrowserPinchWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || viewportRef.current?.contains(e.target as Node)) {
+        e.preventDefault();
+      }
+    };
 
-    el.addEventListener("gesturestart", preventGesture, { passive: false });
-    el.addEventListener("gesturechange", preventGesture, { passive: false });
-    el.addEventListener("gestureend", preventGesture, { passive: false });
-    el.addEventListener("touchmove", preventMultiTouchScrollZoom, { passive: false });
+    modalEl.addEventListener("gesturestart", preventGesture, { passive: false });
+    modalEl.addEventListener("gesturechange", preventGesture, { passive: false });
+    modalEl.addEventListener("gestureend", preventGesture, { passive: false });
+    modalEl.addEventListener("touchmove", preventMultiTouchScrollZoom, { passive: false });
+    modalEl.addEventListener("wheel", preventBrowserPinchWheel, { passive: false });
 
     return () => {
-      el.removeEventListener("gesturestart", preventGesture);
-      el.removeEventListener("gesturechange", preventGesture);
-      el.removeEventListener("gestureend", preventGesture);
-      el.removeEventListener("touchmove", preventMultiTouchScrollZoom);
+      modalEl.removeEventListener("gesturestart", preventGesture);
+      modalEl.removeEventListener("gesturechange", preventGesture);
+      modalEl.removeEventListener("gestureend", preventGesture);
+      modalEl.removeEventListener("touchmove", preventMultiTouchScrollZoom);
+      modalEl.removeEventListener("wheel", preventBrowserPinchWheel);
     };
   }, [isOpen]);
 
@@ -169,12 +176,11 @@ export function FaceInspectorModal({
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // Mouse Wheel Zoom
+  // Mouse Wheel / Trackpad Zoom (native preventDefault handled by non-passive wheel listener)
   const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
     if (e.deltaY < 0) {
       handleZoomIn();
-    } else {
+    } else if (e.deltaY > 0) {
       handleZoomOut();
     }
   };
@@ -438,37 +444,40 @@ export function FaceInspectorModal({
             </button>
           </div>
 
-          {/* Zoom & Pan Toolbar (Minus on Left, 100% Center, Plus on Right) */}
-          <div className="flex items-center gap-1 bg-slate-800/90 rounded-xl p-1 border border-slate-700/60 ml-auto">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              className="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-              title="Zoom Out (-)"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-[10px] font-mono px-1.5 text-slate-300 font-bold min-w-[36px] text-center">
-              {Math.round(scale * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              className="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-              title="Zoom In (+)"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
+          {/* Zoom & Pan Toolbar: Reset sits on the LEFT so -, %, + buttons never shift horizontally */}
+          <div className="flex items-center gap-1.5 ml-auto">
             {scale !== 1 && (
               <button
                 type="button"
                 onClick={handleResetZoom}
-                className="p-1 rounded-lg hover:bg-slate-700 text-indigo-400 hover:text-indigo-300 transition cursor-pointer ml-1"
+                className="px-2 py-1 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/60 text-indigo-400 hover:text-indigo-300 transition cursor-pointer flex items-center gap-1 text-[10px] font-semibold"
                 title="Reset Zoom (Fit to Screen)"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset</span>
               </button>
             )}
+            <div className="flex items-center gap-1 bg-slate-800/90 rounded-xl p-1 border border-slate-700/60">
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                className="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+                title="Zoom Out (-)"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[10px] font-mono px-1.5 text-slate-300 font-bold min-w-[36px] text-center">
+                {Math.round(scale * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                className="p-1 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+                title="Zoom In (+)"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
 
