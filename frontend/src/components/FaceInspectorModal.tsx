@@ -4,7 +4,7 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import {
   X, ZoomIn, ZoomOut, RotateCcw, Check, UserCheck, AlertCircle,
-  Search, ChevronLeft, ChevronRight, Eye, CheckCircle2,
+  Search, ChevronLeft, ChevronRight, Eye, EyeOff, CheckCircle2,
   Filter
 } from "lucide-react";
 import { useModalBehavior } from "@/hooks";
@@ -54,6 +54,7 @@ export function FaceInspectorModal({
   const [localFacesMap, setLocalFacesMap] = useState<Record<string, DetectedFaceBox[]>>({});
   const [selectedFaceId, setSelectedFaceId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<"all" | "unrecognized" | "identified">("all");
+  const [hideOverlays, setHideOverlays] = useState(false);
   const [searchStudentQuery, setSearchStudentQuery] = useState("");
   const [isMarking, setIsMarking] = useState(false);
 
@@ -422,6 +423,19 @@ export function FaceInspectorModal({
             >
               Identified ({stats.identified})
             </button>
+            <button
+              type="button"
+              onClick={() => setHideOverlays((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer flex items-center gap-1 ${
+                hideOverlays
+                  ? "bg-amber-600 text-white shadow-sm"
+                  : "bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60"
+              }`}
+              title={hideOverlays ? "Show face bounding boxes" : "Hide all boxes to inspect raw faces clearly"}
+            >
+              {hideOverlays ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+              <span>{hideOverlays ? "Show Boxes" : "Hide Boxes"}</span>
+            </button>
           </div>
 
           {/* Zoom & Pan Toolbar (Minus on Left, 100% Center, Plus on Right) */}
@@ -487,7 +501,7 @@ export function FaceInspectorModal({
             />
 
             {/* Bounding Box Overlays */}
-            {visibleFaces.map((face) => {
+            {!hideOverlays && visibleFaces.map((face) => {
               if (!face.bbox_norm) return null;
               const [leftNorm, topNorm, widthNorm, heightNorm] = face.bbox_norm;
               const isSelected = selectedFaceId === face.face_id;
@@ -497,6 +511,7 @@ export function FaceInspectorModal({
               const compactLabel =
                 face.student_roll ||
                 (face.student_name ? face.student_name.split(" ")[0] : "ID");
+              const inverseScale = scale > 1 ? 1 / scale : 1;
 
               return (
                 <div
@@ -526,10 +541,14 @@ export function FaceInspectorModal({
                       : "Unrecognized Face - Tap to manually identify"
                   }
                 >
-                  {/* Zoom-Adaptive Roll-Number Pill / Compact Crowded-Classroom Dot */}
+                  {/* Zoom-Adaptive Roll-Number Pill / Compact Crowded-Classroom Dot (counter-scaled so labels never obscure back-row faces) */}
                   {showExpandedPill ? (
                     <div
-                      className={`absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold shadow-md pointer-events-none flex items-center gap-0.5 ${
+                      style={{
+                        transform: `translateX(-50%) scale(${inverseScale})`,
+                        transformOrigin: "bottom center",
+                      }}
+                      className={`absolute -top-4 left-1/2 whitespace-nowrap px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold shadow-md pointer-events-none flex items-center gap-0.5 ${
                         isIdentified
                           ? "bg-emerald-600/95 text-white"
                           : "bg-rose-600/95 text-white"
@@ -549,6 +568,10 @@ export function FaceInspectorModal({
                     </div>
                   ) : (
                     <div
+                      style={{
+                        transform: `scale(${inverseScale})`,
+                        transformOrigin: "center",
+                      }}
                       className={`absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full shadow pointer-events-none flex items-center justify-center border border-slate-950 ${
                         isIdentified
                           ? "bg-emerald-500 text-white"
