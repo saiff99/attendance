@@ -13,7 +13,7 @@ import {
 
 // Live Scan Faculty Portal
 import { getBackendUrl } from "@/lib/api";
-import { optimizeClassroomPhoto } from "@/lib/imageOptimizer";
+import { optimizeClassroomPhoto, MAX_UPLOAD_BYTES } from "@/lib/imageOptimizer";
 import { runConcurrentPool } from "@/lib/concurrency";
 import { executeWithRetry } from "@/lib/networkRetry";
 import {
@@ -1000,9 +1000,24 @@ export default function LiveScan() {
         async (item) => {
           try {
             // Zero-Wait Pre-Compression: Grab pre-compressed file or immediate fallback
-            const fileToUpload = item.optimizedFile || item.file;
+            let fileToUpload: File | Blob = item.optimizedFile || item.file;
             if (!fileToUpload || fileToUpload.size === 0) {
               throw new Error(`${item.label} is empty or unreadable. Please re-capture.`);
+            }
+            // Enforce 3.8MB ceiling before hitting Vercel's 4.5MB serverless limit (e.g. if submitted while compressing or iOS fallback)
+            if (fileToUpload.size > MAX_UPLOAD_BYTES) {
+              const sourceFile =
+                fileToUpload instanceof File
+                  ? fileToUpload
+                  : new File([fileToUpload], item.file?.name || `${item.label}.jpg`, {
+                      type: fileToUpload.type || "image/jpeg",
+                    });
+              const recompressed = await optimizeClassroomPhoto(sourceFile, 2560, 0.78);
+              fileToUpload = recompressed.file;
+              if (fileToUpload.size > MAX_UPLOAD_BYTES) {
+                const compact = await optimizeClassroomPhoto(recompressed.file, 1920, 0.72);
+                fileToUpload = compact.file;
+              }
             }
             const safeFilename =
               (fileToUpload instanceof File && fileToUpload.name) ||

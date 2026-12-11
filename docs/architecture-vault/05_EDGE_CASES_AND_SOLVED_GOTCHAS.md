@@ -513,6 +513,19 @@ This document catalogs critical real-world edge cases, platform-specific quirks,
   Added `size > 0` validation and explicit `safeFilename` in `FormData.append`, switched `handleProcessBatchAttendance` to per-photo partial-success tracking (evicting only succeeded photos from `queuedPhotos` / `IndexedDB`), and added a 1-tap `Retry Remaining (N Photos)` button in the error modal (ADR-073).
 - **Rule:** Always pass an explicit filename when appending `File`/`Blob` objects from `IndexedDB` to `FormData`, and never discard staged classroom photos on partial batch failure.
 
+---
+
+### Gotcha 30: iOS Safari `canvas.toBlob('image/webp')` Returning Lossless PNG (`> 4.5 MB`) Triggering Vercel `HTTP 413`
+- **Symptom:**
+  Uploading dense classroom photos from iPhone Safari failed with `HTTP 413: Failed to process Photo 1` even when the UI badge showed `✓ Ready`, whereas the exact same photos uploaded cleanly from MacBook desktop browsers.
+- **Root Cause:**
+  1. In `fallbackOptimizeClassroomPhoto()` (`frontend/src/lib/imageOptimizer.ts`), `canvas.toBlob(..., 'image/webp')` on iOS Safari silently falls back to lossless `image/png` (`blob.type === 'image/png'`), producing `6–10 MB` PNGs instead of WebP. Because `blob` was non-null and `blob.size > 0`, the fallback never re-encoded to `image/jpeg`.
+  2. Neither the Worker nor pre-upload pipeline enforced a strict `< 3.8 MB` byte ceiling under Vercel's `4.5 MB` serverless payload limit.
+- **Architectural Fix:**
+  1. Added strict `blob.type !== 'image/webp'` rejection in `fallbackOptimizeClassroomPhoto()` to force `image/jpeg` re-encoding on iOS Safari.
+  2. Enforced `MAX_UPLOAD_BYTES` (`3.8 MB`) quality stepping (`0.78 → 0.68 → 0.58`) and last-resort `1920px` downscale in `imageOptimizer.ts`, plus a pre-upload `MAX_UPLOAD_BYTES` guard in `handleProcessBatchAttendance` (`frontend/src/app/live-scan/page.tsx`).
+- **Rule:** Always verify `blob.type === 'image/webp'` before accepting `canvas.toBlob` WebP output on Safari/WebKit, and enforce `<= 3.8 MB` on every photo before posting to Vercel API routes.
+
 
 
 

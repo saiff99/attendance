@@ -14,6 +14,8 @@
  *    without OffscreenCanvas or Web Worker support (e.g. older iOS Safari < 16.4, SSR, Vitest).
  */
 
+export const MAX_UPLOAD_BYTES = Math.floor(3.8 * 1024 * 1024);
+
 export interface OptimizedPhotoResult {
   file: File;
   originalSize: number;
@@ -117,6 +119,43 @@ self.onmessage = async function(e) {
 
     if (!compressedBlob || compressedBlob.size === 0) {
       throw new Error('OffscreenCanvas.convertToBlob produced empty blob');
+    }
+
+    // Enforce 3.8MB ceiling (safely under Vercel's 4.5MB hard limit) without sacrificing 2560px resolution
+    var MAX_BYTES = ${3.8 * 1024 * 1024};
+    if (compressedBlob.size > MAX_BYTES) {
+      var retryQualities = [0.78, 0.68, 0.58];
+      for (var qi = 0; qi < retryQualities.length; qi++) {
+        var candidate = await canvas.convertToBlob({
+          type: format,
+          quality: retryQualities[qi],
+        });
+        if (candidate && candidate.size > 0 && candidate.size < compressedBlob.size) {
+          compressedBlob = candidate;
+        }
+        if (compressedBlob.size <= MAX_BYTES) break;
+      }
+    }
+
+    // Last-resort dimension step-down only if still > 3.8MB at 0.58 quality
+    if (compressedBlob.size > MAX_BYTES && (width > 1920 || height > 1920)) {
+      var scale = 1920 / Math.max(width, height);
+      var dw = Math.round(width * scale);
+      var dh = Math.round(height * scale);
+      var smallCanvas = new OffscreenCanvas(dw, dh);
+      var sctx = smallCanvas.getContext('2d');
+      if (sctx) {
+        sctx.imageSmoothingEnabled = true;
+        sctx.imageSmoothingQuality = 'high';
+        sctx.drawImage(canvas, 0, 0, dw, dh);
+        var smaller = await smallCanvas.convertToBlob({ type: 'image/jpeg', quality: 0.76 });
+        if (smaller && smaller.size > 0) {
+          compressedBlob = smaller;
+          format = 'image/jpeg';
+          width = dw;
+          height = dh;
+        }
+      }
     }
 
     self.postMessage({
@@ -268,7 +307,7 @@ function optimizeWithWorker(
 
     const taskId = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-    // 2-second timeout for background worker response before gracefully falling back
+    // 5-second timeout for background worker response before gracefully falling back
     const timer = setTimeout(() => {
       pendingTasks.delete(taskId);
       if (optimizerWorker) {
@@ -276,8 +315,8 @@ function optimizeWithWorker(
         optimizerWorker = null;
       }
       workerFailed = true;
-      reject(new Error("Worker optimization timed out after 2000ms"));
-    }, 2000);
+      reject(new Error("Worker optimization timed out after 5000ms"));
+    }, 5000);
 
     pendingTasks.set(taskId, { resolve, reject, timer });
 
@@ -321,7 +360,7 @@ export function fallbackOptimizeClassroomPhoto(
       resolve(res);
     };
 
-    // 2-second safety watchdog against frozen image decoding in sluggish or mock DOMs
+    // 5-second safety watchdog against frozen image decoding in sluggish or mock DOMs
     const safetyTimer = setTimeout(() => {
       console.warn("[ImageOptimizerFallback] Image decoding timed out, preserving original file");
       safeResolve({
@@ -332,7 +371,7 @@ export function fallbackOptimizeClassroomPhoto(
         height: 0,
         wasCompressed: false,
       });
-    }, 2000);
+    }, 5000);
 
     const reader = new FileReader();
 
@@ -422,14 +461,14 @@ export function fallbackOptimizeClassroomPhoto(
           ctx.imageSmoothingQuality = "high";
           ctx.drawImage(img, 0, 0, width, height);
 
-          // Opportunistically attempt WebP in fallback canvas, with automatic JPEG fallback
-          const handleEncodedBlob = (blob: Blob | null, isFallbackToJpeg: boolean = false) => {
-            if (!blob || blob.size === 0) {
+          // Opportunistically attempt WebP in fallback canvas, with strict JPEG fallback
+          // (iOS Safari silently returns lossless image/png when given image/webp, which would exceed 4.5MB!)
+          const handleEncodedBlob = (blob: Blob | null, isFallbackToJpeg: boolean = false, jpegRetryIdx: number = 0) => {
+            if (!blob || blob.size === 0 || (!isFallbackToJpeg && blob.type !== "image/webp")) {
               if (!isFallbackToJpeg) {
-                // If WebP produced null, fallback to JPEG
                 try {
                   canvas.toBlob(
-                    (jpegBlob) => handleEncodedBlob(jpegBlob, true),
+                    (jpegBlob) => handleEncodedBlob(jpegBlob, true, 0),
                     "image/jpeg",
                     quality || 0.88
                   );
@@ -446,6 +485,21 @@ export function fallbackOptimizeClassroomPhoto(
                 height,
                 wasCompressed: false,
               });
+            }
+
+            // Enforce 3.8MB upload ceiling on JPEG fallback so dense classroom shots never trigger Vercel HTTP 413
+            const jpegFallbackQualities = [0.78, 0.68, 0.58];
+            if (blob.size > MAX_UPLOAD_BYTES && jpegRetryIdx < jpegFallbackQualities.length) {
+              try {
+                canvas.toBlob(
+                  (smallerBlob) => handleEncodedBlob(smallerBlob || blob, true, jpegRetryIdx + 1),
+                  "image/jpeg",
+                  jpegFallbackQualities[jpegRetryIdx]
+                );
+                return;
+              } catch {
+                // Keep current blob if re-encode throws
+              }
             }
 
             const isWebp = blob.type === "image/webp";
