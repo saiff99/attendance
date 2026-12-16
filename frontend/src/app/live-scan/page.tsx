@@ -848,10 +848,12 @@ export default function LiveScan() {
       return;
     }
 
-    // For external gallery / system camera files: trigger background compression
-    newItems.forEach((item) => {
-      optimizeClassroomPhoto(item.file, 2560, 0.88)
-        .then((result) => {
+    // For external gallery / system camera files: run sequential (1-by-1) background compression & quality analysis
+    // so dropping 20-25 photos never saturates the single Web Worker or freezes the main UI thread.
+    void (async () => {
+      for (const item of newItems) {
+        try {
+          const result = await optimizeClassroomPhoto(item.file, 2560, 0.88);
           setQueuedPhotos((curr) =>
             curr.map((p) =>
               p.id === item.id
@@ -879,8 +881,7 @@ export default function LiveScan() {
             compressionStatus: "ready",
             purgeRawBlob: true,
           });
-        })
-        .catch((err) => {
+        } catch (err) {
           console.warn(`[Eager Background Optimizer] Fallback for ${item.label}:`, err);
           // Graceful fallback to original file if client canvas fails
           setQueuedPhotos((curr) =>
@@ -898,18 +899,20 @@ export default function LiveScan() {
             optimizedBlob: item.file,
             compressionStatus: "ready",
           });
-        });
+        }
 
-      // Real-time Framing & Quality Advisor on staged photos (ADR-050)
-      analyzeImageFileQuality(item.file)
-        .then((quality) => {
+        // Real-time Framing & Quality Advisor on staged photos (ADR-050)
+        try {
+          const quality = await analyzeImageFileQuality(item.file);
           setQueuedPhotos((curr) =>
             curr.map((p) => (p.id === item.id ? { ...p, quality } : p))
           );
           updateStagedPhoto(item.id, { quality });
-        })
-        .catch(() => {});
-    });
+        } catch {
+          // Ignore quality analysis errors
+        }
+      }
+    })();
   };
 
   const handleRemoveQueuedPhoto = (id: string) => {
@@ -984,19 +987,21 @@ export default function LiveScan() {
     setIsProcessing(true);
     const total = photosToProcess.length;
     setBatchProgress({ current: 0, total });
-    setProcessingStatusText(`Starting AI attendance for ${total} classroom photo${total > 1 ? "s" : ""} (Dual Connection)...`);
+    setProcessingStatusText(`Starting AI attendance for ${total} classroom photo${total > 1 ? "s" : ""} (1-by-1 Sequential)...`);
 
     const allRecognizedMap = new Map<string, { name: string; confidence?: number }>();
     const photoBreakdown: Array<{ label: string; count: number }> = [];
 
     try {
       const CONCURRENCY_LIMIT = 2;
+      // Process sequentially (1-by-1) for multi-photo batches so 20-25 photos never contend on CPU/network
+      const uploadConcurrency = photosToProcess.length > 1 ? 1 : CONCURRENCY_LIMIT;
       let completedCount = 0;
 
-      // Execute dual-connection concurrent upload pipeline with per-photo partial-success preservation
+      // Execute sequential upload pipeline with per-photo partial-success preservation
       const perPhotoResults = await runConcurrentPool(
         photosToProcess,
-        CONCURRENCY_LIMIT,
+        uploadConcurrency,
         async (item) => {
           try {
             // Zero-Wait Pre-Compression: Grab pre-compressed file or immediate fallback
