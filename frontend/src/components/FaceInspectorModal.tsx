@@ -311,14 +311,14 @@ export function FaceInspectorModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="inspector-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-3 bg-black/90 backdrop-blur-lg animate-in fade-in duration-200"
     >
       <div
         ref={containerRef}
-        className="w-full max-w-5xl h-[92vh] max-h-[850px] bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-white relative"
+        className="w-full max-w-[1440px] h-[95vh] bg-slate-950/95 border border-slate-800/90 rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/10 flex flex-col overflow-hidden text-white relative"
       >
         {/* Top Header Command Bar */}
-        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 border-b border-slate-800/90 bg-slate-900/90 backdrop-blur flex items-center justify-between gap-2 z-20 shrink-0">
+        <div className="px-3.5 py-2.5 sm:px-5 sm:py-3 border-b border-slate-800/80 bg-gradient-to-r from-slate-900/95 via-slate-900/90 to-indigo-950/40 backdrop-blur-xl flex items-center justify-between gap-2 z-20 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-teal-500 flex items-center justify-center text-white shrink-0 shadow-md shadow-indigo-600/30">
               <Eye className="w-4 h-4" />
@@ -484,7 +484,7 @@ export function FaceInspectorModal({
         {/* Main Canvas Viewport with Pan & Pinch-to-Zoom */}
         <div
           ref={viewportRef}
-          className="flex-1 w-full h-full relative overflow-hidden bg-[#070A11] flex items-center justify-center select-none touch-none"
+          className="flex-1 w-full h-full relative overflow-hidden bg-[radial-gradient(circle_at_center,_#0f1629_0%,_#060911_75%)] flex items-center justify-center p-2 sm:p-3 select-none touch-none"
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
@@ -505,7 +505,7 @@ export function FaceInspectorModal({
             <img
               src={currentPhoto.previewUrl}
               alt={currentPhoto.label}
-              className="max-h-[65vh] w-auto object-contain rounded-lg shadow-2xl block pointer-events-none"
+              className="max-h-[80vh] max-w-[92vw] w-auto object-contain rounded-xl shadow-[0_12px_48px_rgba(0,0,0,0.75)] ring-1 ring-white/10 block pointer-events-none"
               draggable={false}
             />
 
