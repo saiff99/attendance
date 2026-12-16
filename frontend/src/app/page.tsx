@@ -24,10 +24,47 @@ const AttendanceChart = nextDynamic(
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+/**
+ * Fetches attendance rows in 1,000-row chunks to bypass PostgREST's 1,000-row default cap,
+ * bounded by MAX_ROWS so Dashboard Weekly Total and 7-day trends remain exact above 1,000 rows.
+ */
+async function fetchChunkedAttendance<T>(
+  columns: string,
+  sinceIso: string,
+  onlyPresent: boolean
+): Promise<T[]> {
+  const CHUNK_SIZE = 1000;
+  const MAX_ROWS = 20000;
+  const rows: T[] = [];
+  let from = 0;
+
+  while (from < MAX_ROWS) {
+    let query = supabaseServer
+      .from('attendance')
+      .select(columns)
+      .gte('recorded_at', sinceIso)
+      .order('recorded_at', { ascending: false })
+      .range(from, from + CHUNK_SIZE - 1);
+
+    if (onlyPresent) {
+      query = query.eq('status', 'Present');
+    }
+
+    const { data, error } = await query;
+    if (error || !data || data.length === 0) break;
+    rows.push(...(data as T[]));
+    if (data.length < CHUNK_SIZE) break;
+    from += CHUNK_SIZE;
+  }
+
+  return rows;
+}
+
 export default async function Dashboard() {
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const userSession = sessionCookie ? await verifySessionToken(sessionCookie) : null;
+  const isFaculty = userSession?.role === 'Faculty';
 
   // Get start of today in IST local date
   const startOfToday = getStartOfTodayISO();
@@ -41,10 +78,10 @@ export default async function Dashboard() {
   const [
     totalStudentsRes,
     todayTotalPresentRes,
-    todayAttendanceRes,
+    todayAttendanceRecords,
     rawSessionsRes,
     userMap,
-    recentAttendanceRes,
+    recentAttendance,
   ] = await Promise.all([
     // 1. Total Registered Active Students Count (Excludes archived/graduated students)
     supabaseServer
@@ -59,12 +96,10 @@ export default async function Dashboard() {
       .eq('status', 'Present')
       .gte('recorded_at', startOfToday),
 
-    // 3. Today's Unique Attendance Records (For unique student distribution & absence calculation)
-    supabaseServer
-      .from('attendance')
-      .select('student_id')
-      .eq('status', 'Present')
-      .gte('recorded_at', startOfToday),
+    // 3. Today's Unique Attendance Records (Chunked to bypass 1,000-row cap; skipped for Faculty)
+    isFaculty
+      ? Promise.resolve([] as Array<{ student_id: string }>)
+      : fetchChunkedAttendance<{ student_id: string }>('student_id', startOfToday, true),
 
     // 4. Recent Active Sessions (utilizes partial composite index idx_sessions_active_created)
     supabaseServer
@@ -79,25 +114,21 @@ export default async function Dashboard() {
     // 5. In-Memory Cached User Map (5-minute TTL, eliminates redundant DB query on every page load)
     getCachedUserMap(),
 
-    // 6. Last 7 days attendance records for the chart
-    supabaseServer
-      .from('attendance')
-      .select('status, recorded_at')
-      .gte('recorded_at', startDate),
+    // 6. Last 7 days attendance records for Weekly Total & Trends chart (Chunked >1,000 rows; skipped for Faculty)
+    isFaculty
+      ? Promise.resolve([] as Array<{ status: string; recorded_at: string }>)
+      : fetchChunkedAttendance<{ status: string; recorded_at: string }>('status, recorded_at', startDate, false),
   ]);
 
   const totalStudents = totalStudentsRes.count;
   const todayTotalPresent = todayTotalPresentRes.count;
-  const todayAttendanceRecords = todayAttendanceRes.data;
   const rawSessions = rawSessionsRes.data;
-  const recentAttendance = recentAttendanceRes.data;
 
   const uniquePresentStudentIds = new Set((todayAttendanceRecords || []).map(r => r.student_id));
   const todayUniquePresent = uniquePresentStudentIds.size;
   const totalRegistered = totalStudents || 0;
   const todayUniqueAbsent = Math.max(0, totalRegistered - todayUniquePresent);
 
-  const isFaculty = userSession?.role === 'Faculty';
   const currentFacultyUsername = (userSession?.username || '').trim().toLowerCase().replace(/^@/, '');
 
   const enrichedRawSessions = (rawSessions || []).map((s) => {
