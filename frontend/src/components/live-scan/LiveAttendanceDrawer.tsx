@@ -6,6 +6,7 @@ import {
   Loader2, Check, RotateCcw
 } from "lucide-react";
 import type { AttendanceLogItem } from "./types";
+import { compareRollNumbers } from "@/lib/sortUtils";
 
 interface AttendanceLogCardProps {
   log: AttendanceLogItem;
@@ -172,18 +173,6 @@ export interface LiveAttendanceDrawerProps {
   markingStudentId: string | null;
   onUndoLog: (logId: string) => void;
   onMarkPresent: (studentId: string) => void;
-}
-
-function compareRollNumbers(
-  aRoll: string | number | null | undefined,
-  bRoll: string | number | null | undefined
-): number {
-  const aStr = (aRoll ?? "").toString().trim();
-  const bStr = (bRoll ?? "").toString().trim();
-  if (!aStr && !bStr) return 0;
-  if (!aStr) return 1;
-  if (!bStr) return -1;
-  return aStr.localeCompare(bStr, undefined, { numeric: true, sensitivity: "base" });
 }
 
 export const LiveAttendanceDrawer = memo(function LiveAttendanceDrawer({

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { DownloadCloud, Loader2 } from "lucide-react";
 import { toast } from "@/components/Toast";
+import { compareRollNumbers } from "@/lib/sortUtils";
 
 export default function DownloadReportButton({ sessionId, sessionName }: { sessionId: string, sessionName: string }) {
   const [isDownloading, setIsDownloading] = useState(false);
@@ -27,8 +28,14 @@ export default function DownloadReportButton({ sessionId, sessionName }: { sessi
       
       const csvRows = [headers.join(",")];
       
+      // Sort exported rows ascending by Roll Number
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      data.forEach((record: any) => {
+      const sortedData = [...data].sort((a: any, b: any) =>
+        compareRollNumbers(a.students?.student_roll, b.students?.student_roll)
+      );
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      sortedData.forEach((record: any) => {
         const roll = `"${record.students?.student_roll || "N/A"}"`;
         const name = `"${record.students?.full_name || "Unknown"}"`;
         const time = `"${new Date(record.recorded_at).toLocaleString([], {

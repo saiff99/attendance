@@ -31,6 +31,7 @@ import {
   getCalibratedHighPrecisionGPS,
 } from "@/lib/geofence";
 import { isCohortMatching } from "@/lib/cohort";
+import { compareRollNumbers } from "@/lib/sortUtils";
 import type { Session } from "@/types/database";
 import { toast } from "@/components/Toast";
 import { confirmDialog } from "@/components/ConfirmDialog";
@@ -588,7 +589,10 @@ export default function LiveScan() {
     }
 
     const headers = ["Roll Number", "Full Name", "Status", "Capture Mode", "Date & Time Recorded"];
-    const rows = logs.map((log) => {
+    const sortedLogs = [...logs].sort((a, b) =>
+      compareRollNumbers(a.students?.student_roll, b.students?.student_roll)
+    );
+    const rows = sortedLogs.map((log) => {
       const studentName = log.students?.full_name || "Unknown";
       const studentRoll = log.students?.student_roll || "N/A";
       const status = log.status || "Present";
