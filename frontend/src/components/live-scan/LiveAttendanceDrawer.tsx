@@ -174,6 +174,18 @@ export interface LiveAttendanceDrawerProps {
   onMarkPresent: (studentId: string) => void;
 }
 
+function compareRollNumbers(
+  aRoll: string | number | null | undefined,
+  bRoll: string | number | null | undefined
+): number {
+  const aStr = (aRoll ?? "").toString().trim();
+  const bStr = (bRoll ?? "").toString().trim();
+  if (!aStr && !bStr) return 0;
+  if (!aStr) return 1;
+  if (!bStr) return -1;
+  return aStr.localeCompare(bStr, undefined, { numeric: true, sensitivity: "base" });
+}
+
 export const LiveAttendanceDrawer = memo(function LiveAttendanceDrawer({
   sidebarTab,
   onTabChange,
@@ -186,26 +198,30 @@ export const LiveAttendanceDrawer = memo(function LiveAttendanceDrawer({
   onUndoLog,
   onMarkPresent,
 }: LiveAttendanceDrawerProps) {
-  // Filter logs based on search query
+  // Filter & sort present logs ascending by Roll Number (1, 2, 3...)
   const filteredLogs = useMemo(() => {
-    if (!searchQuery.trim()) return logs;
-    const q = searchQuery.toLowerCase();
-    return logs.filter((log) => {
-      const name = log.students?.full_name?.toLowerCase() || "";
-      const roll = log.students?.student_roll?.toString().toLowerCase() || "";
-      return name.includes(q) || roll.includes(q);
-    });
+    const base = !searchQuery.trim()
+      ? [...logs]
+      : logs.filter((log) => {
+          const q = searchQuery.toLowerCase();
+          const name = log.students?.full_name?.toLowerCase() || "";
+          const roll = log.students?.student_roll?.toString().toLowerCase() || "";
+          return name.includes(q) || roll.includes(q);
+        });
+    return base.sort((a, b) => compareRollNumbers(a.students?.student_roll, b.students?.student_roll));
   }, [logs, searchQuery]);
 
-  // Filter absent students based on search query
+  // Filter & sort absent students ascending by Roll Number (1, 2, 3...)
   const filteredAbsentStudents = useMemo(() => {
-    if (!searchQuery.trim()) return absentStudents;
-    const q = searchQuery.toLowerCase();
-    return absentStudents.filter((s) => {
-      const name = (s.full_name as string | undefined)?.toLowerCase() || "";
-      const roll = (s.student_roll as string | number | undefined)?.toString().toLowerCase() || "";
-      return name.includes(q) || roll.includes(q);
-    });
+    const base = !searchQuery.trim()
+      ? [...absentStudents]
+      : absentStudents.filter((s) => {
+          const q = searchQuery.toLowerCase();
+          const name = (s.full_name as string | undefined)?.toLowerCase() || "";
+          const roll = (s.student_roll as string | number | undefined)?.toString().toLowerCase() || "";
+          return name.includes(q) || roll.includes(q);
+        });
+    return base.sort((a, b) => compareRollNumbers(a.student_roll, b.student_roll));
   }, [absentStudents, searchQuery]);
 
   return (
