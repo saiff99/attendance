@@ -57,7 +57,8 @@ export function buildSessionAttendanceCSV(
     time: "—",
   }));
 
-  const masterEntries = [...presentEntries, ...absentEntries].sort((a, b) =>
+  // 1. Top Section: Only Present students sorted ascending by Roll Number
+  const sortedPresentEntries = [...presentEntries].sort((a, b) =>
     compareRollNumbers(a.roll, b.roll)
   );
 
@@ -72,8 +73,9 @@ export function buildSessionAttendanceCSV(
       .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
       .join(",");
 
-  const masterRows = masterEntries.map(formatCsvRow);
+  const presentRows = sortedPresentEntries.map(formatCsvRow);
 
+  // 2. Bottom Section: Dedicated ABSENT (N) list sorted ascending by Roll Number
   const absentSectionRows =
     absentEntries.length > 0
       ? [
@@ -88,5 +90,5 @@ export function buildSessionAttendanceCSV(
           `"All enrolled students are present","","","",""`,
         ];
 
-  return [headers.join(","), ...masterRows, ...absentSectionRows].join("\n");
+  return [headers.join(","), ...presentRows, ...absentSectionRows].join("\n");
 }
