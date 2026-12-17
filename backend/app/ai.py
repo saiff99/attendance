@@ -372,7 +372,13 @@ def match_faces_with_inspection(
                 sims = np.dot(enc_matrix, unknown_unit)
                 best_idx = int(np.argmax(sims))
                 max_sim = float(sims[best_idx])
-                if max_sim >= highest_sim:
+                # Top-1 vs Top-2 Margin Guard: reject ambiguous matches (<0.60) when runner-up is within 0.05
+                is_ambiguous = False
+                if len(sims) >= 2 and max_sim < 0.60:
+                    second_sim = float(np.partition(sims, -2)[-2])
+                    if (max_sim - second_sim) < 0.05:
+                        is_ambiguous = True
+                if not is_ambiguous and max_sim >= highest_sim:
                     highest_sim = max_sim
                     best_match_student = valid_students[best_idx]
 

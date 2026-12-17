@@ -183,12 +183,12 @@ async def process_attendance(request: Request, file: UploadFile = File(...), ses
         rec, det_boxes = match_faces_with_inspection(
             faces,
             enrolled_students,
-            similarity_threshold=0.42,
+            similarity_threshold=0.46,
             det_score_threshold=0.32,
             enrolled_matrix=enrolled_matrix,
             image_width=w,
             image_height=h,
-            min_face_size=18,
+            min_face_size=30,
         )
         return rec, det_boxes, meta
 

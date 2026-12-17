@@ -1796,17 +1796,17 @@
 
 ---
 
-### ADR-071: Adaptive Distant-Face Matching (`min_face_size=18`) & Borderline Confidence Guard in Smart Photo
+### ADR-071: Bench-Focused Distant-Face Filtering (`min_face_size=30`), `0.46` Threshold & Top-1 vs Top-2 Margin Guard
 
 - **Status:** Accepted & Enforced
-- **Date:** 2026-12-08
+- **Date:** 2026-12-17
 - **Context:**
-  When taking wide-angle classroom column photos from the front of a lecture hall, back-row faces can appear smaller than `22px` yet still belong to enrolled students, whereas tiny low-quality faces with borderline ArcFace similarity (`0.42–0.45`) pose an elevated false-positive risk across large cohorts.
+  When faculty capture bench-by-bench classroom photos (e.g., Bench 1–2, 3–4, 5–6), tiny distant background faces (`< 30px`) 6–8 benches back occasionally produced false-positive cross-matches (such as `0.42–0.45` similarity between two bespectacled students) even though those back-row benches are photographed up-close in subsequent shots.
 - **Decision:**
-  1. Set `min_face_size=18` in `/api/process-attendance` (`backend/app/routes.py`) so back-row faces in wide column shots remain eligible for matching.
-  2. Enforce a **Borderline Distant-Face Confidence Guard** in `match_faces_with_inspection()` (`backend/app/ai.py`): any match falling in `0.42 <= sim < 0.45` is accepted **only** if `det_score >= 0.45` and `min(face_w, face_h) >= 24px`. Matches with `sim >= 0.45` continue unaffected.
+  1. Set `min_face_size=30` and `similarity_threshold=0.46` in `/api/process-attendance` (`backend/app/routes.py`) so distant `< 30px` background faces are excluded before matching.
+  2. Enforce a **Top-1 vs Top-2 Margin Guard** in `match_faces_with_inspection()` (`backend/app/ai.py`): when `max_sim < 0.60` and `(top1_sim - top2_sim) < 0.05`, reject auto-matching and surface as `Unrecognized` for faculty inspection.
 - **Consequences:**
-  1. *Positive:* Prevents false-positive attendance attribution on small, blurry back-row faces while preserving high recall when faculty snap front + mid-hall column photos.
+  1. *Positive:* Eliminates false-positive attendance attribution on tiny distant background faces and ambiguous close-score pairs while preserving high recall on focused bench photos.
 
 ---
 

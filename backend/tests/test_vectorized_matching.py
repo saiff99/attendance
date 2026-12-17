@@ -282,6 +282,39 @@ class TestVectorizedFaceMatching(unittest.TestCase):
         self.assertTrue(det_boxes[1]["matched"])
         self.assertEqual(len(rec), 1)
 
+    def test_margin_guard_rejects_ambiguous_close_candidates(self):
+        """Ambiguous matches (<0.60) where Top-1 and Top-2 differ by <0.05 must be rejected as Unrecognized."""
+        v1 = np.zeros(512, dtype=np.float32)
+        v1[0] = 1.0
+        v2 = np.zeros(512, dtype=np.float32)
+        v2[1] = 1.0
+        roster = [
+            {"id": "s1", "full_name": "Student One", "student_roll": "101", "face_encoding": v1.tolist()},
+            {"id": "s2", "full_name": "Student Two", "student_roll": "102", "face_encoding": v2.tolist()},
+        ]
+        # Probe with sim(v1)=0.50, sim(v2)=0.48 -> diff=0.02 (<0.05) -> must be rejected
+        probe_ambig = np.zeros(512, dtype=np.float32)
+        probe_ambig[0] = 0.50
+        probe_ambig[1] = 0.48
+        probe_ambig[2] = float(np.sqrt(max(0.0, 1.0 - 0.50**2 - 0.48**2)))
+        face_ambig = MockFace(embedding=probe_ambig, det_score=0.90, bbox=[100.0, 100.0, 160.0, 160.0])
+
+        rec_a, boxes_a = match_faces_with_inspection([face_ambig], roster, similarity_threshold=0.46, min_face_size=30)
+        self.assertEqual(len(rec_a), 0)
+        self.assertFalse(boxes_a[0]["matched"])
+
+        # Probe with sim(v1)=0.54, sim(v2)=0.40 -> diff=0.14 (>=0.05) -> must be accepted
+        probe_clear = np.zeros(512, dtype=np.float32)
+        probe_clear[0] = 0.54
+        probe_clear[1] = 0.40
+        probe_clear[2] = float(np.sqrt(max(0.0, 1.0 - 0.54**2 - 0.40**2)))
+        face_clear = MockFace(embedding=probe_clear, det_score=0.90, bbox=[100.0, 100.0, 160.0, 160.0])
+
+        rec_c, boxes_c = match_faces_with_inspection([face_clear], roster, similarity_threshold=0.46, min_face_size=30)
+        self.assertEqual(len(rec_c), 1)
+        self.assertTrue(boxes_c[0]["matched"])
+        self.assertEqual(rec_c[0]["id"], "s1")
+
 
 if __name__ == "__main__":
     unittest.main()

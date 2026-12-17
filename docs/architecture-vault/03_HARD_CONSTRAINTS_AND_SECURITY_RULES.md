@@ -144,12 +144,13 @@ The rules documented in this specification are **Hard Constraints**. Under no ci
   - The Service Worker (`frontend/public/sw.js`) is restricted strictly to offline asset caching, shell rendering, and PWA installation.
 - **Violation Guard:** Never introduce cohort-wide automated push notification dispatchers or background alerts on session creation. Session attendance must remain an in-person verbal trigger.
 
-### Rule 16: Distant-Face Borderline Confidence Guard & Cohort Group A–D Parity
-- **Constraint:** Wide classroom Smart Photo matching must never allow tiny, low-confidence back-row detections (`0.42 <= sim < 0.45`) to falsely mark another student, and all cohort selectors/importers must maintain parity across `Group A`, `Group B`, `Group C`, and `Group D`.
+### Rule 16: Bench-Focused Face Size Floor, `0.46` Threshold, Margin Guard & Cohort Group A–D Parity
+- **Constraint:** Classroom Smart Photo matching must exclude tiny distant `< 30px` background faces, enforce `similarity_threshold >= 0.46` with a `Top-1 vs Top-2` margin guard (`>= 0.05` when `sim < 0.60`), and maintain parity across `Group A`, `Group B`, `Group C`, and `Group D`.
 - **Implementation:**
-  - `backend/app/ai.py` (`match_faces_with_inspection`) enforces `det_score >= 0.45` and `min(face_w, face_h) >= 24px` whenever ArcFace cosine similarity falls in `0.42 <= sim < 0.45`.
+  - `backend/app/routes.py` calls `match_faces_with_inspection(..., similarity_threshold=0.46, min_face_size=30)`.
+  - `backend/app/ai.py` (`match_faces_with_inspection`) rejects ambiguous matches (`max_sim < 0.60` and `top1 - top2 < 0.05`) and enforces `det_score >= 0.45` on small detections.
   - `SessionSetupForm.tsx`, `students/page.tsx`, and `BulkImportModal.tsx` support `Group A`, `Group B`, `Group C`, and `Group D` consistently.
-- **Violation Guard:** Never relax the borderline `det_score >= 0.45` / `24px` guard when lowering `min_face_size` for classroom column photos.
+- **Violation Guard:** Never lower `min_face_size` below `30` or disable the `Top-1 vs Top-2` margin guard on classroom batch photo matching.
 
 
 
