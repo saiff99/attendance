@@ -320,6 +320,25 @@ def match_faces_with_inspection(
         bbox_norm = None
         if image_width > 0 and image_height > 0 and len(raw_bbox) == 4:
             x1, y1, x2, y2 = raw_bbox
+            # Align vertical bounds using 5-point facial landmarks (eyes -> mouth) when available
+            # so Inspector boxes always frame eyebrows-to-chin without drifting upward onto hair.
+            kps = getattr(face, 'kps', None)
+            if kps is not None:
+                try:
+                    kps_arr = np.asarray(kps, dtype=np.float32)
+                    if kps_arr.shape[0] >= 5 and kps_arr.shape[1] >= 2:
+                        eye_y = float((kps_arr[0, 1] + kps_arr[1, 1]) * 0.5)
+                        mouth_y = float((kps_arr[3, 1] + kps_arr[4, 1]) * 0.5)
+                        eye_to_mouth = mouth_y - eye_y
+                        if eye_to_mouth > 4.0:
+                            ideal_y1 = eye_y - 0.90 * eye_to_mouth
+                            ideal_y2 = mouth_y + 0.65 * eye_to_mouth
+                            # Re-anchor if detector box drifted upward or downward relative to landmarks
+                            if y2 < mouth_y + 0.35 * eye_to_mouth or y1 < eye_y - 1.35 * eye_to_mouth or y1 > eye_y - 0.45 * eye_to_mouth:
+                                y1 = max(0.0, ideal_y1)
+                                y2 = min(float(image_height), ideal_y2)
+                except Exception:
+                    pass
             left_norm = max(0.0, min(1.0, x1 / image_width))
             top_norm = max(0.0, min(1.0, y1 / image_height))
             w_norm = max(0.0, min(1.0, (x2 - x1) / image_width))

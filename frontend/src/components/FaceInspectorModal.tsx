@@ -496,7 +496,7 @@ export function FaceInspectorModal({
         >
           {/* Scaled & Panned Image Frame */}
           <div
-            className="relative transition-transform duration-75 origin-center max-w-full max-h-full"
+            className="relative inline-block transition-transform duration-75 origin-center"
             style={{
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
             }}
@@ -505,7 +505,7 @@ export function FaceInspectorModal({
             <img
               src={currentPhoto.previewUrl}
               alt={currentPhoto.label}
-              className="max-h-[80vh] max-w-[92vw] w-auto object-contain rounded-xl shadow-[0_12px_48px_rgba(0,0,0,0.75)] ring-1 ring-white/10 block pointer-events-none"
+              className="max-h-[80vh] max-w-[92vw] w-auto h-auto rounded-xl shadow-[0_12px_48px_rgba(0,0,0,0.75)] ring-1 ring-white/10 block pointer-events-none"
               draggable={false}
             />
 
