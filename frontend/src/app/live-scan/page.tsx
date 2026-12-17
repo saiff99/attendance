@@ -1692,7 +1692,7 @@ export default function LiveScan() {
         {/* Centered Animated Modal for Manual Photo Upload Attendance Result */}
         {uploadResultModal?.isOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl animate-in zoom-in-95 duration-200">
               {/* Ambient Background Glows */}
               <div className={`absolute -top-20 -right-20 w-44 h-44 rounded-full blur-3xl pointer-events-none ${uploadResultModal.isError ? 'bg-rose-500/15' : uploadResultModal.count > 0 ? 'bg-emerald-500/20' : 'bg-amber-500/20'}`} />
               <div className={`absolute -bottom-20 -left-20 w-44 h-44 rounded-full blur-3xl pointer-events-none ${uploadResultModal.isError ? 'bg-rose-500/10' : uploadResultModal.count > 0 ? 'bg-teal-500/20' : 'bg-indigo-500/15'}`} />
@@ -1799,9 +1799,9 @@ export default function LiveScan() {
                     </span>
                   </div>
 
-                  {/* Photo Breakdown Pills */}
+                  {/* Photo Breakdown Pills (bounded scrollable container so 30-40 photos never push action buttons off-screen) */}
                   {uploadResultModal.photoBreakdown && uploadResultModal.photoBreakdown.length > 1 && (
-                    <div className="w-full flex flex-wrap gap-1.5 justify-center mb-3">
+                    <div className="w-full max-h-24 overflow-y-auto flex flex-wrap gap-1.5 justify-center mb-3 pr-1">
                       {uploadResultModal.photoBreakdown.map((pb, idx) => (
                         <span
                           key={idx}
@@ -1816,7 +1816,7 @@ export default function LiveScan() {
 
                   {/* List of recognized students */}
                   {uploadResultModal.recognized.length > 0 && (
-                    <div className="w-full max-h-48 overflow-y-auto rounded-xl border border-gray-200 dark:border-slate-800/80 divide-y divide-gray-100 dark:divide-slate-800 mb-5 text-left bg-gray-50/50 dark:bg-slate-950/40">
+                    <div className="w-full max-h-36 sm:max-h-40 overflow-y-auto rounded-xl border border-gray-200 dark:border-slate-800/80 divide-y divide-gray-100 dark:divide-slate-800 mb-4 text-left bg-gray-50/50 dark:bg-slate-950/40">
                       {uploadResultModal.recognized.map((student, idx) => (
                         <div key={idx} className="virtual-card-contain p-2.5 flex items-center justify-between gap-2 hover:bg-emerald-500/5 transition-colors">
                           <div className="flex items-center gap-2 min-w-0">
