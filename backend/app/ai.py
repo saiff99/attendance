@@ -145,8 +145,8 @@ def detect_closeup_faces(image_bgr: np.ndarray) -> list:
 
     target_inner = 640.0
     scale = target_inner / max_dim if max_dim > target_inner else 1.0
-    nw = max(1, int(round(w * scale)))
-    nh = max(1, int(round(h * scale)))
+    nw = max(1, round(w * scale))
+    nh = max(1, round(h * scale))
     resized = cv2.resize(image_bgr, (nw, nh)) if scale != 1.0 else image_bgr
 
     canvas_w = max(AI_DET_SIZE[0], nw)
