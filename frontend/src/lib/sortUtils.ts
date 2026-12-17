@@ -13,3 +13,80 @@ export function compareRollNumbers(
   if (!bStr) return -1;
   return aStr.localeCompare(bStr, undefined, { numeric: true, sensitivity: "base" });
 }
+
+/**
+ * Generates a Roll-Number-sorted CSV string containing both Present and ABSENT students
+ * in the main register, followed by a dedicated Absent Roll Call summary section at the bottom.
+ */
+export function buildSessionAttendanceCSV(
+  logs: Array<{
+    status?: string | null;
+    capture_mode?: string | null;
+    recorded_at: string;
+    students?: { full_name?: string | null; student_roll?: string | number | null } | null;
+  }>,
+  absentStudents: Array<{ full_name?: string | null; student_roll?: string | number | null }>
+): string {
+  const headers = ["Roll Number", "Full Name", "Status", "Capture Mode", "Date & Time Recorded"];
+
+  const presentEntries = (logs || []).map((log) => ({
+    roll: log.students?.student_roll || "N/A",
+    name: log.students?.full_name || "Unknown",
+    status: log.status || "Present",
+    captureMode: log.capture_mode || "Live Scan",
+    time: new Date(log.recorded_at).toLocaleString([], {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    }),
+  }));
+
+  const sortedAbsent = [...(absentStudents || [])].sort((a, b) =>
+    compareRollNumbers(a.student_roll, b.student_roll)
+  );
+
+  const absentEntries = sortedAbsent.map((s) => ({
+    roll: s.student_roll || "N/A",
+    name: s.full_name || "Unknown",
+    status: "ABSENT",
+    captureMode: "—",
+    time: "—",
+  }));
+
+  const masterEntries = [...presentEntries, ...absentEntries].sort((a, b) =>
+    compareRollNumbers(a.roll, b.roll)
+  );
+
+  const formatCsvRow = (e: {
+    roll: string | number;
+    name: string;
+    status: string;
+    captureMode: string;
+    time: string;
+  }) =>
+    [e.roll, e.name, e.status, e.captureMode, e.time]
+      .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+      .join(",");
+
+  const masterRows = masterEntries.map(formatCsvRow);
+
+  const absentSectionRows =
+    absentEntries.length > 0
+      ? [
+          "",
+          `"--- ABSENT STUDENTS (${absentEntries.length}) ---","","","",""`,
+          headers.join(","),
+          ...absentEntries.map(formatCsvRow),
+        ]
+      : [
+          "",
+          `"--- ABSENT STUDENTS (0) ---","","","",""`,
+          `"All enrolled students are present","","","",""`,
+        ];
+
+  return [headers.join(","), ...masterRows, ...absentSectionRows].join("\n");
+}

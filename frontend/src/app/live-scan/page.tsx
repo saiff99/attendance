@@ -31,7 +31,7 @@ import {
   getCalibratedHighPrecisionGPS,
 } from "@/lib/geofence";
 import { isCohortMatching } from "@/lib/cohort";
-import { compareRollNumbers } from "@/lib/sortUtils";
+import { buildSessionAttendanceCSV } from "@/lib/sortUtils";
 import type { Session } from "@/types/database";
 import { toast } from "@/components/Toast";
 import { confirmDialog } from "@/components/ConfirmDialog";
@@ -583,38 +583,14 @@ export default function LiveScan() {
   }, [fetchCameraStatus]);
 
   const exportToCSV = () => {
-    if (!logs || logs.length === 0) {
+    if ((!logs || logs.length === 0) && (!absentStudents || absentStudents.length === 0)) {
       toast.warning("No attendance logs to export.");
       return;
     }
 
-    const headers = ["Roll Number", "Full Name", "Status", "Capture Mode", "Date & Time Recorded"];
-    const sortedLogs = [...logs].sort((a, b) =>
-      compareRollNumbers(a.students?.student_roll, b.students?.student_roll)
-    );
-    const rows = sortedLogs.map((log) => {
-      const studentName = log.students?.full_name || "Unknown";
-      const studentRoll = log.students?.student_roll || "N/A";
-      const status = log.status || "Present";
-      const captureMode = log.capture_mode || "AI CCTV";
-      const time = new Date(log.recorded_at).toLocaleString([], {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-      });
-
-      return [studentRoll, studentName, status, captureMode, time]
-        .map((cell) => `"${cell}"`)
-        .join(",");
-    });
-
     const now = new Date();
     const localDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const csvContent = [headers.join(","), ...rows].join("\n");
+    const csvContent = buildSessionAttendanceCSV(logs || [], absentStudents || []);
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
