@@ -78,13 +78,13 @@ export function buildSessionAttendanceCSV(
     absentEntries.length > 0
       ? [
           "",
-          `"--- ABSENT STUDENTS (${absentEntries.length}) ---","","","",""`,
+          `"ABSENT (${absentEntries.length})","","","",""`,
           headers.join(","),
           ...absentEntries.map(formatCsvRow),
         ]
       : [
           "",
-          `"--- ABSENT STUDENTS (0) ---","","","",""`,
+          `"ABSENT (0)","","","",""`,
           `"All enrolled students are present","","","",""`,
         ];
 
