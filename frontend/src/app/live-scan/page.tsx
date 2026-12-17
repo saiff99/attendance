@@ -1725,7 +1725,7 @@ export default function LiveScan() {
                         setInspectorPhotoIndex(0);
                         setIsInspectorOpen(true);
                       }}
-                      className="w-full mb-3 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-teal-500 hover:from-indigo-500 hover:to-teal-400 transition-all shadow-md shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full shrink-0 mb-2.5 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-teal-500 hover:from-indigo-500 hover:to-teal-400 transition-all shadow-md shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Eye className="w-4 h-4 text-amber-300" />
                       <span>
@@ -1734,7 +1734,7 @@ export default function LiveScan() {
                     </button>
                   )}
 
-                  <div className="flex gap-2.5 w-full">
+                  <div className="flex gap-2.5 w-full shrink-0">
                     {queuedPhotos.length > 0 ? (
                       <button
                         onClick={() => {
@@ -1765,20 +1765,20 @@ export default function LiveScan() {
                 </div>
               ) : uploadResultModal.count > 0 ? (
                 /* SUCCESS WITH RECOGNIZED STUDENTS */
-                <div className="flex flex-col items-center text-center">
-                  <div className="relative mb-4">
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center shadow-xl shadow-emerald-500/30">
-                      <Sparkles className="w-8 h-8 animate-pulse" />
+                <div className="flex flex-col items-center text-center min-h-0 flex-1 overflow-hidden">
+                  <div className="relative mb-3 shrink-0">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center shadow-xl shadow-emerald-500/30">
+                      <Sparkles className="w-7 h-7 sm:w-8 sm:h-8 animate-pulse" />
                     </div>
                     <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-600 border-2 border-white dark:border-slate-900 flex items-center justify-center text-white">
                       <Check className="w-3.5 h-3.5" />
                     </div>
                   </div>
 
-                  <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-1">Attendance Recorded!</h3>
-                  <p className="text-xs text-gray-500 dark:text-slate-400 mb-4">AI ArcFace 512D recognition processed successfully</p>
+                  <h3 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mb-0.5 shrink-0">Attendance Recorded!</h3>
+                  <p className="text-xs text-gray-500 dark:text-slate-400 mb-3 shrink-0">AI ArcFace 512D recognition processed successfully</p>
 
-                  <div className="w-full bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-3.5 mb-4 flex items-center justify-between">
+                  <div className="w-full shrink-0 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-3 mb-3 flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-sm">
                         {uploadResultModal.count}
@@ -1801,7 +1801,7 @@ export default function LiveScan() {
 
                   {/* Photo Breakdown Pills (bounded scrollable container so 30-40 photos never push action buttons off-screen) */}
                   {uploadResultModal.photoBreakdown && uploadResultModal.photoBreakdown.length > 1 && (
-                    <div className="w-full max-h-28 overflow-y-auto overflow-x-hidden flex flex-wrap gap-1.5 justify-center mb-3 pr-1">
+                    <div className="w-full shrink-0 max-h-20 sm:max-h-24 overflow-y-auto overflow-x-hidden flex flex-wrap gap-1.5 justify-center mb-3 pr-1">
                       {uploadResultModal.photoBreakdown.map((pb, idx) => (
                         <span
                           key={idx}
@@ -1814,9 +1814,9 @@ export default function LiveScan() {
                     </div>
                   )}
 
-                  {/* List of recognized students */}
+                  {/* List of recognized students (flex-1 shrinks automatically on shorter browser windows) */}
                   {uploadResultModal.recognized.length > 0 && (
-                    <div className="w-full max-h-44 sm:max-h-52 overflow-y-auto overflow-x-hidden rounded-xl border border-gray-200 dark:border-slate-800/80 divide-y divide-gray-100 dark:divide-slate-800 mb-4 text-left bg-gray-50/50 dark:bg-slate-950/40">
+                    <div className="w-full flex-1 min-h-[80px] max-h-48 overflow-y-auto overflow-x-hidden rounded-xl border border-gray-200 dark:border-slate-800/80 divide-y divide-gray-100 dark:divide-slate-800 mb-3 text-left bg-gray-50/50 dark:bg-slate-950/40">
                       {uploadResultModal.recognized.map((student, idx) => (
                         <div key={idx} className="virtual-card-contain p-2.5 flex items-center justify-between gap-2 hover:bg-emerald-500/5 transition-colors">
                           <div className="flex items-center gap-2 min-w-0">
@@ -1844,7 +1844,7 @@ export default function LiveScan() {
                         setInspectorPhotoIndex(0);
                         setIsInspectorOpen(true);
                       }}
-                      className="w-full mb-3 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-teal-500 hover:from-indigo-500 hover:to-teal-400 transition-all shadow-md shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full shrink-0 mb-2.5 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-teal-500 hover:from-indigo-500 hover:to-teal-400 transition-all shadow-md shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Eye className="w-4 h-4 text-amber-300" />
                       <span>
@@ -1853,7 +1853,7 @@ export default function LiveScan() {
                     </button>
                   )}
 
-                  <div className="flex gap-2.5 w-full">
+                  <div className="flex gap-2.5 w-full shrink-0">
                     <button
                       onClick={handleTriggerPhotoAction}
                       className="py-2.5 px-3.5 rounded-xl font-semibold text-xs text-gray-700 dark:text-slate-300 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
@@ -1889,7 +1889,7 @@ export default function LiveScan() {
                         setInspectorPhotoIndex(0);
                         setIsInspectorOpen(true);
                       }}
-                      className="w-full mb-3 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-teal-500 hover:from-indigo-500 hover:to-teal-400 transition-all shadow-md shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full shrink-0 mb-2.5 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-teal-500 hover:from-indigo-500 hover:to-teal-400 transition-all shadow-md shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Eye className="w-4 h-4 text-amber-300" />
                       <span>
@@ -1898,7 +1898,7 @@ export default function LiveScan() {
                     </button>
                   )}
 
-                  <div className="flex gap-2.5 w-full">
+                  <div className="flex gap-2.5 w-full shrink-0">
                     <button
                       onClick={handleTriggerPhotoAction}
                       className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-indigo-600 hover:bg-indigo-500 transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5"
