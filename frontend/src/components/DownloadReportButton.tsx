@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { DownloadCloud, Loader2 } from "lucide-react";
 import { toast } from "@/components/Toast";
-import { compareRollNumbers } from "@/lib/sortUtils";
+import { buildSessionAttendanceCSV } from "@/lib/sortUtils";
+import { isCohortMatching } from "@/lib/cohort";
 
 export default function DownloadReportButton({ sessionId, sessionName }: { sessionId: string, sessionName: string }) {
   const [isDownloading, setIsDownloading] = useState(false);
@@ -11,48 +12,44 @@ export default function DownloadReportButton({ sessionId, sessionName }: { sessi
   const handleDownload = async () => {
     setIsDownloading(true);
     try {
-      // Fetch attendance records for this session via secure API route
-      const res = await fetch(`/api/attendance/session/${sessionId}`);
-      const resData = await res.json();
-      if (!res.ok) throw new Error(resData.error || 'Failed to fetch attendance records.');
-      const data = resData.logs || [];
+      // Fetch session logs, session cohort metadata, and active students in parallel
+      const [logsRes, sessionRes, studentsRes] = await Promise.all([
+        fetch(`/api/attendance/session/${sessionId}`),
+        fetch(`/api/sessions/${sessionId}`).catch(() => null),
+        fetch(`/api/students`).catch(() => null),
+      ]);
 
-      if (!data || data.length === 0) {
+      const resData = await logsRes.json();
+      if (!logsRes.ok) throw new Error(resData.error || 'Failed to fetch attendance records.');
+      const logs = resData.logs || [];
+
+      // Compute absent students for this session's target cohort (graceful fallback if unavailable)
+      let absentStudents: Array<{ full_name?: string | null; student_roll?: string | number | null }> = [];
+      try {
+        if (sessionRes?.ok && studentsRes?.ok) {
+          const sessionData = await sessionRes.json();
+          const studentsData = await studentsRes.json();
+          const targetYear = sessionData?.session?.target_academic_year || "All";
+          const allStudents = studentsData?.students || [];
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const presentIds = new Set(logs.map((l: any) => l.student_id));
+          absentStudents = allStudents.filter(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (s: any) => isCohortMatching(targetYear, s.academic_year) && !presentIds.has(s.id)
+          );
+        }
+      } catch {
+        // Proceed with Present-only CSV if cohort lookup fails
+      }
+
+      if (logs.length === 0 && absentStudents.length === 0) {
         toast.warning("No attendance records found for this session.");
         setIsDownloading(false);
         return;
       }
 
-      // Generate CSV content
-      const headers = ["Roll Number", "Student Name", "Date & Time Recorded", "Status"];
-      
-      const csvRows = [headers.join(",")];
-      
-      // Sort exported rows ascending by Roll Number
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const sortedData = [...data].sort((a: any, b: any) =>
-        compareRollNumbers(a.students?.student_roll, b.students?.student_roll)
-      );
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      sortedData.forEach((record: any) => {
-        const roll = `"${record.students?.student_roll || "N/A"}"`;
-        const name = `"${record.students?.full_name || "Unknown"}"`;
-        const time = `"${new Date(record.recorded_at).toLocaleString([], {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: true
-        })}"`;
-        const status = `"${record.status || "Present"}"`;
-        
-        csvRows.push([roll, name, time, status].join(","));
-      });
-      
-      const csvContent = csvRows.join("\n");
+      // Generate the exact same CSV format as Live Scan Export (Present top + ABSENT (N) bottom, Roll-sorted)
+      const csvContent = buildSessionAttendanceCSV(logs, absentStudents);
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       
