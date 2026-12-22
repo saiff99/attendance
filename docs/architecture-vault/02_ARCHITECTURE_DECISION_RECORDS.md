@@ -1837,6 +1837,20 @@
 - **Consequences:**
   1. *Positive:* Faculty never lose `10–15` already-captured classroom photos on mid-batch cellular/Wi-Fi drops and can complete remaining uploads in a single tap.
 
+---
+
+### ADR-074: Top-3 AI Suggestions for Unrecognized Faces in FaceInspectorModal
+
+- **Status:** Accepted & Enforced
+- **Date:** 2026-12-22
+- **Context:**
+  When a legitimate student is marked `Unrecognized (!)` due to glasses glare, upward chin pitch, or the `0.46` / `Margin Guard` cutoff, faculty previously had to manually search through `70+` absent students or ask the student for their roll number.
+- **Decision:**
+  1. In `match_faces_with_inspection()` (`backend/app/ai.py`), attach up to 3 closest enrolled candidates (`similarity >= 0.20`) as `suggestions` on every unmatched face detection with zero extra database queries or matrix multiplications.
+  2. In `FaceInspectorModal.tsx`, display an **`AI Suggestions (Top 3)`** card directly above the existing `Search Box` and full `Absent List` (never removing or hiding the full list), showing a 1-tap `Mark` button for absent candidates and a `Present` badge for candidates already marked present in another photo.
+- **Consequences:**
+  1. *Positive:* Dramatically accelerates manual review of unrecognized faces in large classrooms with zero false auto-marks (human faculty always confirms).
+
 
 
 
