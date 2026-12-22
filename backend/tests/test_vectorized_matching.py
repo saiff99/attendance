@@ -321,6 +321,35 @@ class TestVectorizedFaceMatching(unittest.TestCase):
         self.assertTrue(boxes_c[0]["matched"])
         self.assertEqual(rec_c[0]["id"], "s1")
 
+    def test_one_to_one_conflict_check_demotes_lower_confidence_duplicate(self):
+        """When two distinct faces in the same photo match the same student, keep only the highest-score box."""
+        v1 = np.zeros(512, dtype=np.float32)
+        v1[0] = 1.0
+        roster = [
+            {"id": "s1", "full_name": "Rahul", "student_roll": "10", "face_encoding": v1.tolist()},
+        ]
+        # Face 0: weaker match (0.52)
+        p_weak = np.zeros(512, dtype=np.float32)
+        p_weak[0] = 0.52
+        p_weak[1] = float(np.sqrt(1.0 - 0.52**2))
+        # Face 1: strong match (0.90)
+        p_strong = np.zeros(512, dtype=np.float32)
+        p_strong[0] = 0.90
+        p_strong[1] = float(np.sqrt(1.0 - 0.90**2))
+
+        f_weak = MockFace(embedding=p_weak, det_score=0.90, bbox=[100.0, 100.0, 160.0, 160.0])
+        f_strong = MockFace(embedding=p_strong, det_score=0.95, bbox=[400.0, 100.0, 480.0, 180.0])
+
+        rec, boxes = match_faces_with_inspection([f_weak, f_strong], roster, similarity_threshold=0.46, min_face_size=30)
+        self.assertEqual(len(rec), 1)
+        self.assertEqual(rec[0]["id"], "s1")
+        # Weak duplicate box is demoted to Unrecognized so the real student behind it is never hidden
+        self.assertFalse(boxes[0]["matched"])
+        self.assertIsNone(boxes[0]["student_id"])
+        # Strong box stays Matched
+        self.assertTrue(boxes[1]["matched"])
+        self.assertEqual(boxes[1]["student_id"], "s1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -431,6 +431,8 @@ def match_faces_with_inspection(
                 "student_name": best_match_student["full_name"],
                 "student_roll": best_match_student.get("student_roll"),
                 "confidence": conf,
+                "_raw_sim": float(highest_sim),
+                "suggestions": top_suggestions,
             })
         else:
             detected_faces.append({
@@ -445,6 +447,28 @@ def match_faces_with_inspection(
                 "confidence": None,
                 "suggestions": top_suggestions,
             })
+
+    # One-to-One Conflict Check: in a single classroom photo, one student cannot occupy two seats.
+    # Keep the highest-similarity face as Matched and demote weaker duplicate boxes to Unrecognized.
+    best_face_idx_by_student: dict = {}
+    for i, box in enumerate(detected_faces):
+        if not box.get("matched") or not box.get("student_id"):
+            continue
+        sid = box["student_id"]
+        score_key = (float(box.get("_raw_sim", box.get("confidence") or 0.0)), float(box.get("det_score") or 0.0))
+        prev = best_face_idx_by_student.get(sid)
+        if prev is None or score_key > prev[0]:
+            best_face_idx_by_student[sid] = (score_key, i)
+
+    winning_indices = {entry[1] for entry in best_face_idx_by_student.values()}
+    for i, box in enumerate(detected_faces):
+        if box.get("matched") and i not in winning_indices:
+            box["matched"] = False
+            box["student_id"] = None
+            box["student_name"] = None
+            box["student_roll"] = None
+            box["confidence"] = None
+        box.pop("_raw_sim", None)
 
     return recognized, detected_faces
 
