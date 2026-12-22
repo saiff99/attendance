@@ -2,11 +2,12 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { CalendarDays, RefreshCw, Sparkles } from "lucide-react";
+import { CalendarDays, RefreshCw, Sparkles, Pencil } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { decodeSessionMetadata } from "@/lib/geofence";
 import { FormattedDate } from "@/components/FormattedDate";
 import DownloadReportButton from "@/components/DownloadReportButton";
+import { ManageSessionAttendanceModal } from "@/components/ManageSessionAttendanceModal";
 
 interface SessionItem {
   id: string;
@@ -26,6 +27,7 @@ export function RecentClassSessionsTable({ initialSessions, userRole }: RecentCl
   const { user, isLoading } = useAuth();
   const [sessions, setSessions] = useState<SessionItem[]>(initialSessions || []);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [editingSession, setEditingSession] = useState<SessionItem | null>(null);
 
   const effectiveRole = user?.role || userRole;
   const isFaculty = effectiveRole === "Faculty";
@@ -195,6 +197,15 @@ export function RecentClassSessionsTable({ initialSessions, userRole }: RecentCl
                     </td>
                     <td className="px-4 sm:px-6 py-3.5 sm:py-4 whitespace-nowrap text-right text-xs sm:text-sm font-medium">
                       <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingSession(session)}
+                          className="inline-flex items-center px-2.5 py-1.5 border border-indigo-200 dark:border-indigo-500/30 shadow-sm text-xs font-medium rounded-md text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 cursor-pointer transition-colors"
+                          title="Edit Present / Absent attendance for this session"
+                        >
+                          <Pencil className="w-3.5 h-3.5 mr-1" />
+                          Edit
+                        </button>
                         <DownloadReportButton sessionId={session.id} sessionName={session.class_name} />
                       </div>
                     </td>
@@ -233,6 +244,13 @@ export function RecentClassSessionsTable({ initialSessions, userRole }: RecentCl
           </tbody>
         </table>
       </div>
+
+      <ManageSessionAttendanceModal
+        isOpen={Boolean(editingSession)}
+        session={editingSession}
+        onClose={() => setEditingSession(null)}
+        onAttendanceChanged={refreshSessions}
+      />
     </div>
   );
 }
