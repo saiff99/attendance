@@ -362,6 +362,7 @@ def match_faces_with_inspection(
 
         best_match_student = None
         highest_sim = effective_sim_threshold
+        top_suggestions = []
 
         # Fast Vectorized 2D Matrix Path (AVX2/BLAS accelerated)
         if has_matrix and enc_matrix is not None and len(unknown_encoding) == 512:
@@ -381,6 +382,21 @@ def match_faces_with_inspection(
                 if not is_ambiguous and max_sim >= highest_sim:
                     highest_sim = max_sim
                     best_match_student = valid_students[best_idx]
+                else:
+                    # Capture Top-3 closest candidates for 1-tap faculty review in Inspector
+                    k = min(3, len(sims))
+                    top_idxs = np.argsort(sims)[::-1][:k]
+                    for c_idx in top_idxs:
+                        c_sim = float(sims[int(c_idx)])
+                        if c_sim >= 0.20:
+                            cand = valid_students[int(c_idx)]
+                            top_suggestions.append({
+                                "student_id": cand["id"],
+                                "student_name": cand["full_name"],
+                                "student_roll": cand.get("student_roll"),
+                                "similarity": round(c_sim, 3),
+                                "confidence": calculate_confidence_score(c_sim),
+                            })
 
         # Safe fallback for any legacy student records with non-512D vectors
         if legacy_students:
@@ -427,6 +443,7 @@ def match_faces_with_inspection(
                 "student_name": None,
                 "student_roll": None,
                 "confidence": None,
+                "suggestions": top_suggestions,
             })
 
     return recognized, detected_faces

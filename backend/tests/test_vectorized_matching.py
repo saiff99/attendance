@@ -302,6 +302,12 @@ class TestVectorizedFaceMatching(unittest.TestCase):
         rec_a, boxes_a = match_faces_with_inspection([face_ambig], roster, similarity_threshold=0.46, min_face_size=30)
         self.assertEqual(len(rec_a), 0)
         self.assertFalse(boxes_a[0]["matched"])
+        # Verify Top-3 AI Suggestions are returned ordered by similarity descending
+        self.assertIn("suggestions", boxes_a[0])
+        self.assertEqual(len(boxes_a[0]["suggestions"]), 2)
+        self.assertEqual(boxes_a[0]["suggestions"][0]["student_id"], "s1")
+        self.assertEqual(boxes_a[0]["suggestions"][1]["student_id"], "s2")
+        self.assertGreater(boxes_a[0]["suggestions"][0]["similarity"], boxes_a[0]["suggestions"][1]["similarity"])
 
         # Probe with sim(v1)=0.54, sim(v2)=0.40 -> diff=0.14 (>=0.05) -> must be accepted
         probe_clear = np.zeros(512, dtype=np.float32)

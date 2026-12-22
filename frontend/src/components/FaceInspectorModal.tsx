@@ -9,6 +9,14 @@ import {
 } from "lucide-react";
 import { useModalBehavior } from "@/hooks";
 
+export interface FaceSuggestion {
+  student_id: string;
+  student_name: string;
+  student_roll?: string | number | null;
+  similarity: number;
+  confidence?: number;
+}
+
 export interface DetectedFaceBox {
   face_id: string;
   bbox: [number, number, number, number]; // [x1, y1, x2, y2]
@@ -19,6 +27,7 @@ export interface DetectedFaceBox {
   student_name?: string | null;
   student_roll?: string | number | null;
   confidence?: number | null;
+  suggestions?: FaceSuggestion[];
   isManuallyAssigned?: boolean;
   isDismissed?: boolean;
 }
@@ -657,11 +666,60 @@ export function FaceInspectorModal({
                 </div>
               </div>
             ) : (
-              /* Unrecognized Face: 1-Tap Student Selector */
+              /* Unrecognized Face: Top-3 AI Suggestions + Full Absent List */
               <div>
                 <p className="text-[11px] text-slate-300 mb-2">
                   Select the student who corresponds to this face to immediately mark present:
                 </p>
+
+                {/* Top-3 AI Suggestions (keeps full absent list & search box 100% intact below) */}
+                {selectedFace.suggestions && selectedFace.suggestions.length > 0 && (() => {
+                  const absentIdSet = new Set(absentStudents.map((st) => st.id));
+                  return (
+                    <div className="mb-2.5 p-2 rounded-xl bg-indigo-950/35 border border-indigo-500/30">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 mb-1.5 flex items-center justify-between">
+                        <span>AI Suggestions (Top {selectedFace.suggestions.length})</span>
+                        <span className="text-[9px] font-normal normal-case text-indigo-300/70">Closest matches</span>
+                      </p>
+                      <div className="space-y-1">
+                        {selectedFace.suggestions.map((cand) => {
+                          const isAbsent = absentIdSet.has(cand.student_id);
+                          const pct = Math.round((cand.similarity || 0) * 100);
+                          return (
+                            <div
+                              key={cand.student_id}
+                              className="flex items-center justify-between p-1.5 rounded-lg bg-slate-950/70 border border-slate-800/90 hover:border-indigo-500/50 transition"
+                            >
+                              <div className="min-w-0 pr-2">
+                                <p className="text-[11px] font-bold text-white truncate">
+                                  {cand.student_name}
+                                </p>
+                                <p className="text-[10px] text-indigo-300/80 font-mono">
+                                  Roll: {cand.student_roll || "N/A"} • {pct}% match
+                                </p>
+                              </div>
+                              {isAbsent ? (
+                                <button
+                                  type="button"
+                                  disabled={isMarking}
+                                  onClick={() => handleAssignStudent(cand.student_id)}
+                                  className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold flex items-center gap-1 transition shadow active:scale-95 disabled:opacity-50 cursor-pointer shrink-0"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Mark</span>
+                                </button>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-600/40 text-emerald-300 text-[10px] font-semibold shrink-0">
+                                  Present
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Search absent student input with 16px font-size to prevent iOS Safari auto-zoom */}
                 <div className="relative mb-2">
